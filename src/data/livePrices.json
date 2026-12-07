@@ -1,0 +1,380 @@
+{
+  "RELIANCE": {
+    "sym": "RELIANCE",
+    "price": 1339.7,
+    "prevClose": 1335.4,
+    "high": 1342.5,
+    "low": 1330.9
+  },
+  "HDFCBANK": {
+    "sym": "HDFCBANK",
+    "price": 812.3,
+    "prevClose": 806.6,
+    "high": 815,
+    "low": 798.65
+  },
+  "TCS": {
+    "sym": "TCS",
+    "price": 2442.4,
+    "prevClose": 2472.1,
+    "high": 2472,
+    "low": 2422.5
+  },
+  "SBIN": {
+    "sym": "SBIN",
+    "price": 1086.5,
+    "prevClose": 1061.2,
+    "high": 1089,
+    "low": 1058.5
+  },
+  "INFY": {
+    "sym": "INFY",
+    "price": 1151.2,
+    "prevClose": 1155,
+    "high": 1154.8,
+    "low": 1134.8
+  },
+  "ITC": {
+    "sym": "ITC",
+    "price": 284.05,
+    "prevClose": 285,
+    "high": 290.25,
+    "low": 283.65
+  },
+  "BHARTIARTL": {
+    "sym": "BHARTIARTL",
+    "price": 2096,
+    "prevClose": 2109,
+    "high": 2104,
+    "low": 2070.5
+  },
+  "ICICIBANK": {
+    "sym": "ICICIBANK",
+    "price": 1590,
+    "prevClose": 1571.6,
+    "high": 1592.5,
+    "low": 1572.3
+  },
+  "LT": {
+    "sym": "LT",
+    "price": 4159.2,
+    "prevClose": 4212,
+    "high": 4213.7,
+    "low": 4158
+  },
+  "HINDUNILVR": {
+    "sym": "HINDUNILVR",
+    "price": 1974,
+    "prevClose": 2022.4,
+    "high": 2011.1,
+    "low": 1969
+  },
+  "AXISBANK": {
+    "sym": "AXISBANK",
+    "price": 1342.9,
+    "prevClose": 1336.4,
+    "high": 1354.1,
+    "low": 1334
+  },
+  "KOTAKBANK": {
+    "sym": "KOTAKBANK",
+    "price": 490.4,
+    "prevClose": 487.7,
+    "high": 494.05,
+    "low": 484.35
+  },
+  "BAJFINANCE": {
+    "sym": "BAJFINANCE",
+    "price": 1115,
+    "prevClose": 1078.8,
+    "high": 1118,
+    "low": 1076.6
+  },
+  "MARUTI": {
+    "sym": "MARUTI",
+    "price": 13024,
+    "prevClose": 13185,
+    "high": 13215,
+    "low": 12900
+  },
+  "SUNPHARMA": {
+    "sym": "SUNPHARMA",
+    "price": 1885,
+    "prevClose": 1902.3,
+    "high": 1896.8,
+    "low": 1874.4
+  },
+  "TITAN": {
+    "sym": "TITAN",
+    "price": 4921.9,
+    "prevClose": 4970,
+    "high": 5030,
+    "low": 4896
+  },
+  "TATASTEEL": {
+    "sym": "TATASTEEL",
+    "price": 188,
+    "prevClose": 189.28,
+    "high": 190.65,
+    "low": 187.56
+  },
+  "ADANIENT": {
+    "sym": "ADANIENT",
+    "price": 2741.5,
+    "prevClose": 2714.5,
+    "high": 2758.1,
+    "low": 2719.5
+  },
+  "ADANIPORTS": {
+    "sym": "ADANIPORTS",
+    "price": 1930,
+    "prevClose": 1907,
+    "high": 1936.5,
+    "low": 1908.3
+  },
+  "NTPC": {
+    "sym": "NTPC",
+    "price": 323,
+    "prevClose": 327,
+    "high": 327.45,
+    "low": 321.85
+  },
+  "POWERGRID": {
+    "sym": "POWERGRID",
+    "price": 259.45,
+    "prevClose": 263.75,
+    "high": 264.5,
+    "low": 258.5
+  },
+  "ONGC": {
+    "sym": "ONGC",
+    "price": 224.5,
+    "prevClose": 234.8,
+    "high": 227.75,
+    "low": 224.01
+  },
+  "COALINDIA": {
+    "sym": "COALINDIA",
+    "price": 404.3,
+    "prevClose": 406.3,
+    "high": 406.5,
+    "low": 402.65
+  },
+  "JSWSTEEL": {
+    "sym": "JSWSTEEL",
+    "price": 1352.1,
+    "prevClose": 1353.3,
+    "high": 1366.7,
+    "low": 1343.8
+  },
+  "ULTRACEMCO": {
+    "sym": "ULTRACEMCO",
+    "price": 12337,
+    "prevClose": 12362,
+    "high": 12381,
+    "low": 12279
+  },
+  "BAJAJFINSV": {
+    "sym": "BAJAJFINSV",
+    "price": 1887.1,
+    "prevClose": 1845,
+    "high": 1906,
+    "low": 1856.5
+  },
+  "WIPRO": {
+    "sym": "WIPRO",
+    "price": 196.2,
+    "prevClose": 197.99,
+    "high": 197.4,
+    "low": 194.43
+  },
+  "HCLTECH": {
+    "sym": "HCLTECH",
+    "price": 1380.8,
+    "prevClose": 1395,
+    "high": 1399,
+    "low": 1372.4
+  },
+  "TECHM": {
+    "sym": "TECHM",
+    "price": 1774,
+    "prevClose": 1788.5,
+    "high": 1790,
+    "low": 1761
+  },
+  "DRREDDY": {
+    "sym": "DRREDDY",
+    "price": 1386.6,
+    "prevClose": 1377,
+    "high": 1389.8,
+    "low": 1371.9
+  },
+  "CIPLA": {
+    "sym": "CIPLA",
+    "price": 1408.3,
+    "prevClose": 1419.9,
+    "high": 1420,
+    "low": 1399.5
+  },
+  "BPCL": {
+    "sym": "BPCL",
+    "price": 311.5,
+    "prevClose": 315.25,
+    "high": 316.75,
+    "low": 309.85
+  },
+  "GRASIM": {
+    "sym": "GRASIM",
+    "price": 3114.9,
+    "prevClose": 3156.7,
+    "high": 3148.5,
+    "low": 3105.6
+  },
+  "EICHERMOT": {
+    "sym": "EICHERMOT",
+    "price": 7549,
+    "prevClose": 7592,
+    "high": 7696,
+    "low": 7455
+  },
+  "HEROMOTOCO": {
+    "sym": "HEROMOTOCO",
+    "price": 5342,
+    "prevClose": 5345,
+    "high": 5385.5,
+    "low": 5288
+  },
+  "APOLLOHOSP": {
+    "sym": "APOLLOHOSP",
+    "price": 8515,
+    "prevClose": 8604,
+    "high": 8537.5,
+    "low": 8454.5
+  },
+  "TRENT": {
+    "sym": "TRENT",
+    "price": 3180,
+    "prevClose": 3222.7,
+    "high": 3235,
+    "low": 3172.5
+  },
+  "ASIANPAINT": {
+    "sym": "ASIANPAINT",
+    "price": 2536.5,
+    "prevClose": 2550.3,
+    "high": 2567.3,
+    "low": 2521
+  },
+  "SHRIRAMFIN": {
+    "sym": "SHRIRAMFIN",
+    "price": 1003.8,
+    "prevClose": 969.15,
+    "high": 1006.6,
+    "low": 967
+  },
+  "JIOFIN": {
+    "sym": "JIOFIN",
+    "price": 231.2,
+    "prevClose": 230.6,
+    "high": 233.5,
+    "low": 228.62
+  },
+  "TATAPOWER": {
+    "sym": "TATAPOWER",
+    "price": 357,
+    "prevClose": 360,
+    "high": 367.4,
+    "low": 355.15
+  },
+  "BEL": {
+    "sym": "BEL",
+    "price": 404.8,
+    "prevClose": 399,
+    "high": 406.7,
+    "low": 398.6
+  },
+  "HAL": {
+    "sym": "HAL",
+    "price": 4843.4,
+    "prevClose": 4949,
+    "high": 5017.9,
+    "low": 4736.6
+  },
+  "INDUSINDBK": {
+    "sym": "INDUSINDBK",
+    "price": 931.35,
+    "prevClose": 900,
+    "high": 931.9,
+    "low": 898.55
+  },
+  "BAJAJ-AUTO": {
+    "sym": "BAJAJ-AUTO",
+    "price": 10945,
+    "prevClose": 11040,
+    "high": 11173,
+    "low": 10889
+  },
+  "TATACONSUM": {
+    "sym": "TATACONSUM",
+    "price": 1085.3,
+    "prevClose": 1093,
+    "high": 1096.4,
+    "low": 1077.4
+  },
+  "NESTLEIND": {
+    "sym": "NESTLEIND",
+    "price": 1260.9,
+    "prevClose": 1288,
+    "high": 1280.6,
+    "low": 1260.3
+  },
+  "BRITANNIA": {
+    "sym": "BRITANNIA",
+    "price": 4796.9,
+    "prevClose": 4820,
+    "high": 4845,
+    "low": 4783.3
+  },
+  "HINDALCO": {
+    "sym": "HINDALCO",
+    "price": 964,
+    "prevClose": 962.3,
+    "high": 971,
+    "low": 953.7
+  },
+  "SBILIFE": {
+    "sym": "SBILIFE",
+    "price": 1819.5,
+    "prevClose": 1767,
+    "high": 1820,
+    "low": 1756.2
+  },
+  "HDFCLIFE": {
+    "sym": "HDFCLIFE",
+    "price": 597.8,
+    "prevClose": 573.55,
+    "high": 599.05,
+    "low": 575
+  },
+  "TMCV": {
+    "sym": "TMCV",
+    "price": 453.4,
+    "prevClose": 446.05,
+    "high": 464.4,
+    "low": 448.3
+  },
+  "TMPV": {
+    "sym": "TMPV",
+    "price": 297.25,
+    "prevClose": 299.25,
+    "high": 301.85,
+    "low": 293.6
+  },
+  "ETERNAL": {
+    "sym": "ETERNAL",
+    "price": 364.35,
+    "prevClose": 361.1,
+    "high": 367.75,
+    "low": 359.35
+  }
+}

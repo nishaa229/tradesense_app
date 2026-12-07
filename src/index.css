@@ -1,0 +1,248 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Light Mode — Warm Alabaster / Swiss Modernist Architectural Palette (VIDEO 1) */
+  --ts-bg-canvas: #E3E6DE;
+  --ts-bg-surface: #F0F2F2;
+  --ts-bg-surface-elevated: #F7F8F7;
+  --ts-bg-surface-muted: #E6E9E3;
+  --ts-bg-nav: #F6F8F8;
+  --ts-bg-hero: #040606;
+  --ts-bg-hero-inner: #111414;
+  --ts-bg-input: #F7F9F8;
+
+  --ts-text-primary: #111312;
+  --ts-text-secondary: #6A6F6A;
+  --ts-text-muted: #8C918B;
+  --ts-text-on-hero: #FFFFFF;
+  --ts-text-on-hero-muted: #9CA19C;
+
+  --ts-border-subtle: rgba(17, 19, 18, 0.08);
+  --ts-border-strong: rgba(17, 19, 18, 0.14);
+  --ts-border-hero: rgba(255, 255, 255, 0.10);
+
+  --ts-pill-bg: #EAEDE8;
+  --ts-pill-active-bg: #090B0B;
+  --ts-pill-active-text: #FFFFFF;
+
+  --ts-shadow-card: 0 2px 12px -2px rgba(17, 19, 18, 0.05), 0 1px 3px rgba(17, 19, 18, 0.03);
+  --ts-shadow-card-hover: 0 10px 28px -6px rgba(17, 19, 18, 0.09), 0 2px 6px rgba(17, 19, 18, 0.04);
+  --ts-shadow-nav: 0 6px 24px -4px rgba(17, 19, 18, 0.06);
+  --ts-shadow-hero: 0 16px 36px -8px rgba(4, 6, 6, 0.28);
+
+  --ts-track-bg: rgba(17, 19, 18, 0.09);
+  --ts-track-fill: #111312;
+
+  --ts-profit: #15803D;
+  --ts-profit-bg: rgba(22, 163, 74, 0.12);
+  --ts-profit-border: rgba(22, 163, 74, 0.28);
+  --ts-loss: #DC2626;
+  --ts-loss-bg: rgba(220, 38, 38, 0.11);
+  --ts-loss-border: rgba(220, 38, 38, 0.26);
+}
+
+.dark {
+  /* Dark Mode — Deep Matte Obsidian & Graphite Palette (VIDEO 1) */
+  --ts-bg-canvas: #0A0C0C;
+  --ts-bg-surface: #121414;
+  --ts-bg-surface-elevated: #191C1C;
+  --ts-bg-surface-muted: #171A1A;
+  --ts-bg-nav: #1A1C1C;
+  --ts-bg-hero: #030505;
+  --ts-bg-hero-inner: #101313;
+  --ts-bg-input: #161818;
+
+  --ts-text-primary: #F4F6F5;
+  --ts-text-secondary: #989D9A;
+  --ts-text-muted: #6C716E;
+  --ts-text-on-hero: #FFFFFF;
+  --ts-text-on-hero-muted: #989D9A;
+
+  --ts-border-subtle: rgba(255, 255, 255, 0.07);
+  --ts-border-strong: rgba(255, 255, 255, 0.13);
+  --ts-border-hero: rgba(255, 255, 255, 0.10);
+
+  --ts-pill-bg: #1E2121;
+  --ts-pill-active-bg: #EFEFEF;
+  --ts-pill-active-text: #090B0B;
+
+  --ts-shadow-card: 0 4px 20px -4px rgba(0, 0, 0, 0.45);
+  --ts-shadow-card-hover: 0 12px 32px -6px rgba(0, 0, 0, 0.65);
+  --ts-shadow-nav: 0 8px 28px -4px rgba(0, 0, 0, 0.55);
+  --ts-shadow-hero: 0 18px 40px -8px rgba(0, 0, 0, 0.75);
+
+  --ts-track-bg: rgba(255, 255, 255, 0.10);
+  --ts-track-fill: #EFEFEF;
+
+  --ts-profit: #4ADE80;
+  --ts-profit-bg: rgba(74, 222, 128, 0.14);
+  --ts-profit-border: rgba(74, 222, 128, 0.30);
+  --ts-loss: #F87171;
+  --ts-loss-bg: rgba(248, 113, 113, 0.14);
+  --ts-loss-border: rgba(248, 113, 113, 0.30);
+}
+
+@layer base {
+  body {
+    background-color: var(--ts-bg-canvas);
+    color: var(--ts-text-primary);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+}
+
+/* Signature Circular Radial Wipe View Transitions (VIDEO 1) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+/* --- Swiss Architectural Design System Utility Classes --- */
+.ts-card {
+  background-color: var(--ts-bg-surface);
+  border: 1px solid var(--ts-border-subtle);
+  box-shadow: var(--ts-shadow-card);
+  color: var(--ts-text-primary);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.2s ease,
+              border-color 0.2s ease,
+              background-color 0.25s ease;
+}
+
+.ts-card-hover:hover {
+  box-shadow: var(--ts-shadow-card-hover);
+  border-color: var(--ts-border-strong);
+}
+
+.ts-hero-card {
+  background-color: var(--ts-bg-hero);
+  border: 1px solid var(--ts-border-hero);
+  box-shadow: var(--ts-shadow-hero);
+  color: var(--ts-text-on-hero);
+}
+
+.ts-nav-dock {
+  background-color: var(--ts-bg-nav);
+  border: 1px solid var(--ts-border-subtle);
+  box-shadow: var(--ts-shadow-nav);
+}
+
+.ts-btn-primary {
+  background-color: var(--ts-pill-active-bg);
+  color: var(--ts-pill-active-text);
+  transition: transform 0.16s ease, opacity 0.16s ease, box-shadow 0.16s ease;
+}
+.ts-btn-primary:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+.ts-btn-primary:active {
+  transform: scale(0.98);
+}
+
+.ts-btn-secondary {
+  background-color: var(--ts-bg-surface-elevated);
+  color: var(--ts-text-primary);
+  border: 1px solid var(--ts-border-subtle);
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+.ts-btn-secondary:hover {
+  border-color: var(--ts-border-strong);
+}
+
+.ts-input {
+  background-color: var(--ts-bg-input);
+  border: 1px solid var(--ts-border-subtle);
+  color: var(--ts-text-primary);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.25s ease;
+}
+.ts-input::placeholder {
+  color: var(--ts-text-muted);
+}
+.ts-input:focus {
+  outline: none;
+  border-color: var(--ts-border-strong);
+  box-shadow: 0 0 0 3px rgba(128, 128, 128, 0.12);
+}
+
+/* Legacy Glass Class Bridge (Cleanly mapped to Swiss Architectural Tokens) */
+.glass-card {
+  background-color: var(--ts-bg-surface);
+  border: 1px solid var(--ts-border-subtle);
+  box-shadow: var(--ts-shadow-card);
+  color: var(--ts-text-primary);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.25s ease;
+}
+.glass-card:hover {
+  border-color: var(--ts-border-strong);
+}
+.glass-panel {
+  background-color: var(--ts-bg-surface-muted);
+  border: 1px solid var(--ts-border-subtle);
+}
+.glass-pill {
+  background-color: var(--ts-bg-surface-elevated);
+  border: 1px solid var(--ts-border-subtle);
+  color: var(--ts-text-primary);
+}
+.glass-input {
+  background-color: var(--ts-bg-input);
+  border: 1px solid var(--ts-border-subtle);
+  color: var(--ts-text-primary);
+}
+.glass-input:focus {
+  outline: none;
+  border-color: var(--ts-border-strong);
+}
+
+/* Subtle Tick Flash Animations */
+@keyframes tickUp {
+  0% { background-color: rgba(22, 163, 74, 0.18); }
+  100% { background-color: transparent; }
+}
+@keyframes tickDown {
+  0% { background-color: rgba(220, 38, 38, 0.18); }
+  100% { background-color: transparent; }
+}
+.tick-flash-up { animation: tickUp 0.7s ease-out; }
+.tick-flash-down { animation: tickDown 0.7s ease-out; }
+
+/* Page entrance micro-animation */
+@keyframes tsFadeSlide {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.ts-enter {
+  animation: tsFadeSlide 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Custom sleek scrollbar (Theme-aware) */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ts-border-strong);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ts-text-muted);
+}
+.scrollbar-none::-webkit-scrollbar,
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
