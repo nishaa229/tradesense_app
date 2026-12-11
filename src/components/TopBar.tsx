@@ -4,67 +4,83 @@ import { useSentinel } from '../context/SentinelContext';
 import { useTrading } from '../context/TradingContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { soundEffects } from '../utils/audioAlerts';
 import {
   RefreshCw,
   Lock,
+  Unlock,
   User,
   LogOut,
   Bell,
-  Search,
   Sun,
   Moon,
   Plus,
-  BarChart2,
-  FileText,
   Shield,
-  Stethoscope,
-  Calculator,
-  Briefcase,
   TrendingUp,
+  Volume2,
+  VolumeX,
+  AlertTriangle,
+  Activity,
+  CheckCheck,
+  Trash2,
 } from 'lucide-react';
 
-export type MainTab = 'TRADING' | 'ANNUAL_REPORT' | 'SENTINEL' | 'AI_CHAT_POSTMORTEM' | 'RISK_CALC' | 'PROFILE';
+export type MainTab =
+  | 'TRADING'
+  | 'HISTORY'
+  | 'ANNUAL_REPORT'
+  | 'AI_CHAT_POSTMORTEM'
+  | 'RISK_CALC'
+  | 'PROFILE';
 
 interface TopBarProps {
-  activeTab: MainTab;
   onNavigateTab: (tab: MainTab) => void;
-  onQuickSearch?: () => void;
   onQuickTrade?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
-  activeTab,
   onNavigateTab,
-  onQuickSearch,
   onQuickTrade,
 }) => {
   const { indices, isRealMarketHours, marketStatusText, marketStatus } = useMarketData();
-  const { threatLevel, recentTradeCount15m, alertHistory } = useSentinel();
+  const {
+    threatLevel,
+    recentTradeCount15m,
+    disciplineScore,
+    alertHistory,
+    unreadAlertCount,
+    coolDownActive,
+    coolDownSecondsRemaining,
+    startCoolDown,
+    stopCoolDown,
+    acknowledgeAllAlerts,
+    clearAlertHistory,
+    guardianEnabled,
+    toggleGuardian,
+  } = useSentinel();
   const { portfolio, resetBalance } = useTrading();
   const { user, lockApp, logout, toggleNotifications } = useAuth();
   const { isDark, toggleTheme } = useTheme();
 
   const [dropdownOpen, setDropdownOpen] = useState<boolean>(false);
+  const [notifOpen, setNotifOpen] = useState<boolean>(false);
+  const [soundOn, setSoundOn] = useState<boolean>(soundEffects.isEnabled());
+
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const notifRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
         setDropdownOpen(false);
       }
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  const navTabs: { id: MainTab; label: string; icon: React.ComponentType<{ className?: string }>; count?: number }[] = [
-    { id: 'TRADING', label: 'Terminal', icon: BarChart2 },
-    { id: 'ANNUAL_REPORT', label: 'Reports', icon: FileText },
-    { id: 'SENTINEL', label: 'Sentinel', icon: Shield, count: recentTradeCount15m > 0 ? recentTradeCount15m : undefined },
-    { id: 'AI_CHAT_POSTMORTEM', label: 'AI Studio', icon: Stethoscope },
-    { id: 'RISK_CALC', label: 'Risk Calc', icon: Calculator },
-    { id: 'PROFILE', label: 'Profile', icon: Briefcase },
-  ];
 
   const initials = user?.name
     ? user.name
@@ -75,81 +91,65 @@ export const TopBar: React.FC<TopBarProps> = ({
         .toUpperCase()
     : 'TS';
 
-  const notifCount = alertHistory.length;
+  const badgeCount = unreadAlertCount > 0 ? unreadAlertCount : recentTradeCount15m;
+  const cdMins = Math.floor(coolDownSecondsRemaining / 60);
+  const cdSecs = coolDownSecondsRemaining % 60;
+  const cdFormatted = `${String(cdMins).padStart(2, '0')}:${String(cdSecs).padStart(2, '0')}`;
+
+  const handleToggleSound = () => {
+    const updated = soundEffects.toggleSound();
+    setSoundOn(updated);
+  };
 
   return (
     <header className="sticky top-0 z-40 px-3 sm:px-5 pt-2.5 pb-1.5 bg-[var(--ts-bg-canvas)]/90 backdrop-blur-md transition-colors duration-200">
       <div className="max-w-[1600px] mx-auto space-y-2">
         {/* Main Floating Swiss Header Row */}
         <div className="flex items-center justify-between gap-2.5">
-          {/* Left: Brand Mark (shown on mobile & compact header) */}
+          {/* Left: Prominent TradeSense Pro Brand Mark */}
           <button
             onClick={() => onNavigateTab('TRADING')}
-            className="flex items-center gap-2.5 shrink-0 group text-left"
+            className="flex items-center gap-2.5 sm:gap-3 shrink-0 group text-left"
           >
-            <div className="w-9 h-9 rounded-full bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] flex items-center justify-center shadow-sm transition-transform group-hover:scale-105">
-              <TrendingUp className="w-4 h-4 stroke-[2.5]" />
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] flex items-center justify-center shadow-sm transition-transform group-hover:scale-105">
+              <TrendingUp className="w-4 h-4 sm:w-[18px] sm:h-[18px] stroke-[2.5]" />
             </div>
-            <div className="leading-tight hidden sm:block lg:hidden xl:block">
-              <div className="text-sm font-bold tracking-tight text-[var(--ts-text-primary)]">
-                TradeSense
+            <div className="leading-tight">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className="text-base sm:text-xl font-extrabold tracking-tight text-[var(--ts-text-primary)]">
+                  TradeSense
+                </span>
+                <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm">
+                  Pro
+                </span>
               </div>
-              <div className="text-[10px] font-medium text-[var(--ts-text-secondary)]">
-                NSE • BSE Pro
+              <div className="hidden sm:block text-[11px] font-medium text-[var(--ts-text-secondary)]">
+                AI Paper Trading &amp; Watchdog Terminal
               </div>
             </div>
           </button>
 
-          {/* Center: Floating Pill Navigation Dock (Desktop) */}
-          <nav className="hidden lg:flex items-center ts-nav-dock rounded-full p-1 gap-0.5 overflow-x-auto scrollbar-none">
-            {navTabs.map(tab => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => onNavigateTab(tab.id)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap ${
-                    isActive
-                      ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] font-semibold shadow-sm'
-                      : 'text-[var(--ts-text-secondary)] hover:text-[var(--ts-text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{tab.label}</span>
-                  {tab.count !== undefined && (
-                    <span
-                      className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${
-                        isActive
-                          ? 'bg-white/20 text-current dark:bg-black/15'
-                          : 'bg-[var(--ts-pill-bg)] text-[var(--ts-text-primary)]'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Right Action Cluster: Search Pill, Theme Radial Toggle, Notification Bell, Avatar, + Quick Trade */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto lg:ml-0">
-            {/* Search Pill */}
-            <button
-              onClick={() => {
-                onNavigateTab('TRADING');
-                onQuickSearch?.();
-              }}
-              className="hidden md:flex items-center gap-2 ts-nav-dock rounded-full px-3 py-1.5 text-xs text-[var(--ts-text-secondary)] hover:text-[var(--ts-text-primary)] transition"
-              title="Search stocks"
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span className="hidden xl:inline">Search...</span>
-              <kbd className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[var(--ts-pill-bg)] text-[var(--ts-text-secondary)]">
-                ⌘K
-              </kbd>
-            </button>
+          {/* Right Action Cluster: Cool-Down Indicator, Theme Toggle, Notification Bell, Avatar, + New Trade */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
+            {/* Active Cool-Down Mini Pill Indicator (Visible on header when locked) */}
+            {coolDownActive && (
+              <button
+                onClick={() => {
+                  setDropdownOpen(false);
+                  setNotifOpen(prev => !prev);
+                }}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-mono font-bold border animate-pulse"
+                style={{
+                  backgroundColor: 'var(--ts-loss-bg)',
+                  color: 'var(--ts-loss)',
+                  borderColor: 'var(--ts-loss-border)',
+                }}
+                title="Cool-Down Lockout Active"
+              >
+                <Lock className="w-3 h-3" />
+                <span>{cdFormatted}</span>
+              </button>
+            )}
 
             {/* Circular Light/Dark Theme Switch Button */}
             <button
@@ -161,29 +161,267 @@ export const TopBar: React.FC<TopBarProps> = ({
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            {/* Circular Notification Bell */}
-            <button
-              onClick={() => onNavigateTab('SENTINEL')}
-              className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-transform hover:scale-105 ${
-                threatLevel === 'DANGER'
-                  ? 'bg-rose-600 text-white animate-pulse'
-                  : 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)]'
-              }`}
-              title={`Sentinel Watchdog (${recentTradeCount15m} trades / 15m)`}
-            >
-              <Bell className="w-4 h-4" />
-              {(notifCount > 0 || recentTradeCount15m > 0) && (
-                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--ts-bg-surface)] text-[var(--ts-text-primary)] border border-[var(--ts-border-subtle)] text-[9px] font-mono font-bold flex items-center justify-center shadow-sm">
-                  {notifCount || recentTradeCount15m}
-                </span>
+            {/* Notification & Overtrading Sentinel Bell Popover */}
+            <div className="relative" ref={notifRef}>
+              <button
+                onClick={() => {
+                  setDropdownOpen(false);
+                  setNotifOpen(prev => {
+                    const next = !prev;
+                    if (next && unreadAlertCount > 0) {
+                      acknowledgeAllAlerts();
+                    }
+                    return next;
+                  });
+                }}
+                className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-transform hover:scale-105 ${
+                  threatLevel === 'DANGER' || coolDownActive
+                    ? 'bg-rose-600 text-white animate-pulse'
+                    : 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)]'
+                }`}
+                title="Overtrading Alerts, Notifications & Cool-Down Lock"
+                aria-label="Notifications and Sentinel Watchdog"
+              >
+                <Bell className="w-4 h-4" />
+                {(unreadAlertCount > 0 || recentTradeCount15m > 0) && (
+                  <span
+                    className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full text-[9px] font-mono font-bold flex items-center justify-center shadow-sm border border-[var(--ts-border-subtle)]"
+                    style={{
+                      backgroundColor: unreadAlertCount > 0 ? '#EF4444' : 'var(--ts-bg-surface)',
+                      color: unreadAlertCount > 0 ? '#FFFFFF' : 'var(--ts-text-primary)',
+                    }}
+                  >
+                    {badgeCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2.5 w-[330px] sm:w-[370px] ts-card rounded-3xl p-4 z-50 ts-enter space-y-3 shadow-2xl">
+                  {/* Popover Header */}
+                  <div className="flex items-center justify-between pb-2.5 border-b border-[var(--ts-border-subtle)]">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-full bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] flex items-center justify-center">
+                        <Shield className="w-3.5 h-3.5" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold text-[var(--ts-text-primary)]">
+                          Sentinel &amp; Notifications
+                        </div>
+                        <div className="text-[10px] text-[var(--ts-text-secondary)]">
+                          Background Psychology Watchdog
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={handleToggleSound}
+                        className="w-7 h-7 rounded-full ts-btn-secondary flex items-center justify-center"
+                        title={soundOn ? 'Mute Sound Alerts' : 'Enable Sound Alerts'}
+                      >
+                        {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                      </button>
+                      <button
+                        onClick={toggleGuardian}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition ${
+                          guardianEnabled ? 'ts-btn-primary' : 'ts-btn-secondary'
+                        }`}
+                      >
+                        {guardianEnabled ? 'ACTIVE' : 'PAUSED'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Live Sentinel Velocity & Discipline Metrics */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="p-2.5 rounded-2xl bg-[var(--ts-bg-surface-muted)] border border-[var(--ts-border-subtle)]">
+                      <div className="text-[10px] text-[var(--ts-text-secondary)] flex items-center justify-between">
+                        <span>Velocity (15m)</span>
+                        <Activity className="w-3 h-3" />
+                      </div>
+                      <div className="flex items-baseline justify-between mt-1 font-mono">
+                        <span className="text-base font-bold text-[var(--ts-text-primary)]">
+                          {recentTradeCount15m} trades
+                        </span>
+                        <span
+                          className="text-[9px] font-bold px-1.5 py-0.5 rounded-full"
+                          style={{
+                            backgroundColor:
+                              threatLevel === 'DANGER'
+                                ? 'var(--ts-loss-bg)'
+                                : threatLevel === 'ELEVATED'
+                                ? 'rgba(217, 119, 6, 0.14)'
+                                : 'var(--ts-profit-bg)',
+                            color:
+                              threatLevel === 'DANGER'
+                                ? 'var(--ts-loss)'
+                                : threatLevel === 'ELEVATED'
+                                ? '#D97706'
+                                : 'var(--ts-profit)',
+                          }}
+                        >
+                          {threatLevel}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="p-2.5 rounded-2xl bg-[var(--ts-bg-surface-muted)] border border-[var(--ts-border-subtle)]">
+                      <div className="text-[10px] text-[var(--ts-text-secondary)]">Discipline Score</div>
+                      <div
+                        className="text-base font-bold font-mono mt-1"
+                        style={{
+                          color:
+                            disciplineScore < 50
+                              ? 'var(--ts-loss)'
+                              : disciplineScore < 75
+                              ? '#D97706'
+                              : 'var(--ts-profit)',
+                        }}
+                      >
+                        {disciplineScore} <span className="text-[10px] text-[var(--ts-text-secondary)] font-normal">/ 100</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Cool-Down Lockout Status & Live Countdown Timer */}
+                  <div
+                    className={`p-3 rounded-2xl border space-y-2 ${
+                      coolDownActive
+                        ? 'ts-hero-card'
+                        : 'bg-[var(--ts-bg-surface-muted)] border-[var(--ts-border-subtle)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 text-xs font-bold">
+                        {coolDownActive ? (
+                          <Lock className="w-3.5 h-3.5 text-rose-400" />
+                        ) : (
+                          <Unlock className="w-3.5 h-3.5 text-[var(--ts-text-secondary)]" />
+                        )}
+                        <span className={coolDownActive ? 'text-white' : 'text-[var(--ts-text-primary)]'}>
+                          Cool-Down Lockout
+                        </span>
+                      </div>
+
+                      {coolDownActive ? (
+                        <span className="font-mono text-sm font-bold text-rose-400 bg-white/10 px-2.5 py-0.5 rounded-full">
+                          {cdFormatted}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-mono text-[var(--ts-text-secondary)]">Unlocked</span>
+                      )}
+                    </div>
+
+                    {coolDownActive ? (
+                      <div className="flex items-center justify-between gap-2 pt-0.5">
+                        <span className="text-[11px] text-[var(--ts-text-on-hero-muted)]">
+                          Orders are paused while locked.
+                        </span>
+                        <button
+                          onClick={stopCoolDown}
+                          className="px-3 py-1 rounded-full bg-white text-[#040606] hover:bg-neutral-200 text-[11px] font-bold shrink-0 transition"
+                        >
+                          End Lock
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 pt-0.5">
+                        <button
+                          onClick={() => startCoolDown(5)}
+                          className="flex-1 py-1.5 rounded-full ts-btn-primary text-[11px] font-bold"
+                        >
+                          5m Cool-Down
+                        </button>
+                        <button
+                          onClick={() => startCoolDown(15)}
+                          className="flex-1 py-1.5 rounded-full ts-btn-secondary text-[11px] font-semibold"
+                        >
+                          15m Lock
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Alert History List */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-bold text-[var(--ts-text-secondary)] uppercase tracking-wider">
+                        Recent Alerts ({alertHistory.length})
+                      </span>
+                      {alertHistory.length > 0 && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={acknowledgeAllAlerts}
+                            className="text-[10px] font-semibold text-[var(--ts-text-secondary)] hover:text-[var(--ts-text-primary)] flex items-center gap-1"
+                            title="Mark all as read"
+                          >
+                            <CheckCheck className="w-3 h-3" />
+                            <span>Read</span>
+                          </button>
+                          <button
+                            onClick={clearAlertHistory}
+                            className="text-[10px] font-semibold text-[var(--ts-text-secondary)] hover:text-rose-500 flex items-center gap-1"
+                            title="Clear alert history"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Clear</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="max-h-52 overflow-y-auto space-y-1.5 pr-0.5">
+                      {alertHistory.length === 0 ? (
+                        <div className="py-5 px-3 rounded-2xl bg-[var(--ts-bg-surface-muted)] text-center text-xs text-[var(--ts-text-secondary)]">
+                          No overtrading alerts triggered. Keep trading with patience.
+                        </div>
+                      ) : (
+                        alertHistory.map(alert => (
+                          <div
+                            key={alert.id}
+                            className="p-2.5 rounded-2xl border text-[11px] space-y-1"
+                            style={{
+                              backgroundColor: 'var(--ts-loss-bg)',
+                              borderColor: 'var(--ts-loss-border)',
+                            }}
+                          >
+                            <div className="flex items-start gap-2">
+                              <AlertTriangle
+                                className="w-3.5 h-3.5 shrink-0 mt-0.5"
+                                style={{ color: 'var(--ts-loss)' }}
+                              />
+                              <div className="text-[var(--ts-text-primary)] leading-snug">{alert.message}</div>
+                            </div>
+                            <div className="flex items-center justify-between text-[10px] font-mono text-[var(--ts-text-secondary)] pl-5">
+                              <span>
+                                {new Date(alert.timestamp).toLocaleTimeString([], {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}{' '}
+                                • {alert.brokerApp || 'TradeSense'}
+                              </span>
+                              <span className="font-bold" style={{ color: 'var(--ts-loss)' }}>
+                                {alert.tradeCount15m} trades
+                              </span>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
               )}
-            </button>
+            </div>
 
             {/* Circular User Avatar Dropdown */}
             {user && (
               <div className="relative" ref={dropdownRef}>
                 <button
-                  onClick={() => setDropdownOpen(!dropdownOpen)}
+                  onClick={() => {
+                    setNotifOpen(false);
+                    setDropdownOpen(!dropdownOpen);
+                  }}
                   className="relative w-9 h-9 rounded-full bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] font-bold text-xs flex items-center justify-center shadow-sm hover:scale-105 transition-transform"
                   title={user.name}
                 >
@@ -240,7 +478,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                         className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold text-[var(--ts-text-primary)] hover:bg-[var(--ts-bg-surface-muted)] transition text-left"
                       >
                         <User className="w-3.5 h-3.5 text-[var(--ts-text-secondary)]" />
-                        <span>Profile & Settings</span>
+                        <span>Profile &amp; Settings</span>
                       </button>
 
                       <button
@@ -295,7 +533,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               </div>
             )}
 
-            {/* + Quick Trade CTA Button (Matches "+ New" in VIDEO 1) */}
+            {/* + New Trade CTA Button */}
             <button
               onClick={() => {
                 onNavigateTab('TRADING');
@@ -309,7 +547,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           </div>
         </div>
 
-        {/* Compact Live Market Indices Ticker Strip (Clean Swiss Pills) */}
+        {/* Compact Live Market Indices Ticker Strip */}
         <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-0.5">
           <span
             className="inline-flex items-center gap-1.5 text-[10px] font-bold whitespace-nowrap px-2.5 py-1 rounded-full border shrink-0"

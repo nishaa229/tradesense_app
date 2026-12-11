@@ -534,14 +534,45 @@ export function generateLiveForensicAnnualReport(
   const pe = peRatio || parseFloat((18 + (price % 22)).toFixed(1));
   const mcap = marketCap || `₹${Math.round(price * 280).toLocaleString('en-IN')} Cr`;
 
-  // 1. Check if dedicated bespoke profile exists for this stock
-  if (DEDICATED_COMPANY_PROFILES[upper]) {
-    return DEDICATED_COMPANY_PROFILES[upper](price, mcap);
-  }
+  // 1. Check if dedicated bespoke profile exists for this stock (and enrich with live price & momentum)
+  const dedicatedFn =
+    DEDICATED_COMPANY_PROFILES[upper] ||
+    (upper === 'TMCV' ? DEDICATED_COMPANY_PROFILES['TATAMOTORS'] : undefined);
 
-  // Also check mapping for alternative ticker symbols
-  if (upper === 'TMCV' && DEDICATED_COMPANY_PROFILES['TATAMOTORS']) {
-    return DEDICATED_COMPANY_PROFILES['TATAMOTORS'](price, mcap);
+  if (dedicatedFn) {
+    const base = dedicatedFn(price, mcap);
+    const liveDirection = changePercent >= 0 ? 'Positive' : 'Soft';
+    const liveDeltaText = `${changePercent >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`;
+    return {
+      ...base,
+      financialMetrics: {
+        ...base.financialMetrics,
+        peRatio: peRatio ? `${peRatio}x (Live Market Multiple)` : base.financialMetrics.peRatio,
+      },
+      languages: {
+        en: {
+          ...base.languages.en,
+          greenBullets: [
+            `Live Telemetry: Currently trading at ₹${price.toFixed(2)} (${liveDeltaText} session move, ${liveDirection} tape) at ${mcap} valuation.`,
+            ...base.languages.en.greenBullets.slice(0, 3),
+          ],
+        },
+        hi: {
+          ...base.languages.hi,
+          greenBullets: [
+            `🟢 लाइव मार्केट अपडेट: शेयर ₹${price.toFixed(2)} (${liveDeltaText}) पर ट्रेड कर रहा है • मार्केट कैप ${mcap}।`,
+            ...base.languages.hi.greenBullets.slice(0, 3),
+          ],
+        },
+        gu: {
+          ...base.languages.gu,
+          greenBullets: [
+            `🟢 લાઇવ અપડેટ: શેર ₹${price.toFixed(2)} (${liveDeltaText}) પર ટ્રેડ થઈ રહ્યો છે • માર્કેટ કેપ ${mcap}.`,
+            ...base.languages.gu.greenBullets.slice(0, 3),
+          ],
+        },
+      },
+    };
   }
 
   // 2. Dynamic Sector-Specific Generative Forensic Engine
@@ -830,69 +861,154 @@ export function generateLiveForensicAnnualReport(
 }
 
 export function parseCustomAnnualReport(text: string, fileName?: string): AnnualReportAnalysis {
-  const title = fileName || 'Uploaded Annual Report';
-  const cleanText = text.toLowerCase();
-  
-  const hasHighDebt = cleanText.includes('debt') || cleanText.includes('borrowing') || cleanText.includes('liabilities');
-  const hasGrowth = cleanText.includes('growth') || cleanText.includes('surge') || cleanText.includes('increase') || cleanText.includes('profit');
-  const hasLoss = cleanText.includes('loss') || cleanText.includes('decline') || cleanText.includes('fall') || cleanText.includes('down');
-  
-  const riskScore = hasHighDebt && hasLoss ? 7 : (hasGrowth && !hasLoss ? 3 : 5);
-  const verdict: 'BUY / ACCUMULATE' | 'HOLD / WATCH' | 'AVOID / CAUTION' =
-    riskScore <= 4 ? 'BUY / ACCUMULATE' : (riskScore <= 6 ? 'HOLD / WATCH' : 'AVOID / CAUTION');
+  const rawTitle = (fileName || 'Custom Financial Excerpt').trim();
+  const baseLabel = rawTitle.replace(/\.[^/.]+$/, '').trim();
+  const cleanText = text.replace(/\s+/g, ' ').trim();
+  const lower = cleanText.toLowerCase();
+
+  // Extract explicit company title from first heading line or filename
+  const lines = text
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(l => l.length >= 3 && l.length <= 90);
+  const detectedCompanyLine =
+    lines.find(l => /(ltd|limited|inc|corp|bank|industries|motors|pharma|technologies|energy)/i.test(l)) ||
+    (baseLabel.toLowerCase().includes('pasted') ? (lines[0] || 'Custom Report') : baseLabel);
+
+  const companyName = detectedCompanyLine.slice(0, 48).toUpperCase();
+  const symbolMatch = cleanText.match(/\b([A-Z]{3,12})\b/);
+  const symbol = (symbolMatch ? symbolMatch[1] : baseLabel.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'CUSTOM').toUpperCase();
+
+  // Extract actual quantitative metrics from the uploaded/pasted text
+  const revMatch = cleanText.match(/(?:revenue|sales|turnover|topline|income)[^.\n]{0,45}?([+-]?\d+(?:\.\d+)?%)/i);
+  const patMatch = cleanText.match(/(?:pat|net profit|profit margin|ebitda margin|operating margin)[^.\n]{0,45}?([+-]?\d+(?:\.\d+)?%)/i);
+  const deMatch = cleanText.match(/(?:debt[\s/-]*(?:to)?[\s/-]*equity|d\/e|leverage)[^.\n]{0,35}?(\d+(?:\.\d+)?x?)/i);
+  const roeMatch = cleanText.match(/(?:roe|return on equity|roce)[^.\n]{0,35}?(\d+(?:\.\d+)?%)/i);
+  const peMatch = cleanText.match(/(?:p\/e|pe ratio|price[\s-]*to[\s-]*earnings)[^.\n]{0,35}?(\d+(?:\.\d+)?x?)/i);
+  const instMatch = cleanText.match(/(?:fii|dii|institutional|promoter)[^.\n]{0,35}?(\d+(?:\.\d+)?%)/i);
+  const currencyFigures = cleanText.match(/(?:₹|rs\.?|inr|\$)\s?[\d,]+(?:\.\d+)?\s*(?:cr|crore|lakh|mn|bn|million|billion)?/gi) || [];
+
+  // Score sentences from the real document into Green Catalysts vs Red Risks
+  const positiveKeywords = [
+    'growth', 'increase', 'surge', 'record', 'profit', 'expansion', 'cash flow', 'free cash',
+    'order book', 'dividend', 'margin', 'market share', 'debt reduction', 'de-leveraging',
+    'strong', 'ebitda', 'export', 'launch', 'outperform', 'resilient', 'efficiency', 'upgrade',
+  ];
+  const negativeKeywords = [
+    'debt', 'borrowing', 'loss', 'decline', 'fall', 'drop', 'risk', 'litigation', 'penalty',
+    'slowdown', 'inflation', 'pressure', 'competition', 'default', 'pledge', 'erosion',
+    'volatile', 'uncertain', 'regulatory', 'tax notice', 'deficit', 'downgrade', 'impairment',
+  ];
+
+  const sentences = text
+    .split(/(?<=[.!?])\s+|\r?\n+/)
+    .map(s => s.replace(/\s+/g, ' ').trim())
+    .filter(s => s.length >= 22 && s.length <= 240 && /[a-zA-Z]/.test(s));
+
+  const scoredPos: { text: string; score: number }[] = [];
+  const scoredNeg: { text: string; score: number }[] = [];
+
+  for (const s of sentences) {
+    const sl = s.toLowerCase();
+    const posScore = positiveKeywords.reduce((acc, kw) => acc + (sl.includes(kw) ? 1 : 0), 0);
+    const negScore = negativeKeywords.reduce((acc, kw) => acc + (sl.includes(kw) ? 1 : 0), 0);
+    if (posScore > negScore && posScore > 0) {
+      scoredPos.push({ text: s, score: posScore });
+    } else if (negScore > 0) {
+      scoredNeg.push({ text: s, score: negScore });
+    }
+  }
+
+  scoredPos.sort((a, b) => b.score - a.score);
+  scoredNeg.sort((a, b) => b.score - a.score);
+
+  const posCountTotal = positiveKeywords.reduce((acc, kw) => acc + (lower.includes(kw) ? 1 : 0), 0);
+  const negCountTotal = negativeKeywords.reduce((acc, kw) => acc + (lower.includes(kw) ? 1 : 0), 0);
+
+  const extractedDE = deMatch ? parseFloat(deMatch[1]) : null;
+  let riskScore = 5 + Math.round((negCountTotal - posCountTotal) * 0.6);
+  if (extractedDE !== null && extractedDE > 1.0) riskScore += 1;
+  if (extractedDE !== null && extractedDE < 0.4) riskScore -= 1;
+  if (lower.includes('net loss') || lower.includes('default')) riskScore += 2;
+  riskScore = Math.max(2, Math.min(9, riskScore));
+
+  const verdict: 'STRONG BUY' | 'BUY / ACCUMULATE' | 'HOLD / WATCH' | 'AVOID / CAUTION' =
+    riskScore <= 3
+      ? 'STRONG BUY'
+      : riskScore <= 5
+      ? 'BUY / ACCUMULATE'
+      : riskScore <= 6
+      ? 'HOLD / WATCH'
+      : 'AVOID / CAUTION';
+
+  const revMetric = revMatch ? `${revMatch[1]} (Extracted)` : posCountTotal > negCountTotal ? 'Positive Expansion' : 'Flat / Moderate';
+  const patMetric = patMatch ? `${patMatch[1]} (Extracted)` : lower.includes('loss') ? 'Margin Compression' : 'Operating Profit Reported';
+  const deMetric = deMatch ? `${deMatch[1].replace(/x$/i, '')}x (Extracted)` : lower.includes('debt-free') || lower.includes('zero debt') ? '0.00x (Debt-Free)' : lower.includes('borrowing') ? 'Elevated Leverage' : 'Moderate';
+  const roeMetric = roeMatch ? `${roeMatch[1]} (Extracted)` : posCountTotal >= 3 ? 'Healthy Capital Efficiency' : 'Unreported in Excerpt';
+  const peMetric = peMatch ? `${peMatch[1].replace(/x$/i, '')}x (Extracted)` : 'Valuation Not Stated';
+  const fiiMetric = instMatch ? `${instMatch[1]} (Extracted)` : 'Not Specified in File';
+
+  const greenBulletsEn =
+    scoredPos.length > 0
+      ? scoredPos.slice(0, 4).map(item => item.text)
+      : [
+          `Parsed ${sentences.length || lines.length} readable lines from "${rawTitle}" (${cleanText.split(/\s+/).length} words).`,
+          currencyFigures.length > 0
+            ? `Financial figures identified in document: ${currencyFigures.slice(0, 4).join(', ')}.`
+            : 'Document contains operational business commentary without distress keywords.',
+        ];
+
+  const redBulletsEn =
+    scoredNeg.length > 0
+      ? scoredNeg.slice(0, 4).map(item => item.text)
+      : [
+          sentences.length === 0
+            ? 'No machine-readable text sentences detected (if scanned image PDF, paste text excerpt directly for deeper forensic audit).'
+            : 'No explicit default or distress flags triggered; verify full auditor notes and contingent liabilities before investing.',
+        ];
+
+  const detectedStatsBanner =
+    currencyFigures.length > 0 ? `Key figures found: ${currencyFigures.slice(0, 3).join(', ')}. ` : '';
 
   return {
-    companyName: title.replace(/\.[^/.]+$/, '').toUpperCase(),
-    symbol: title.substring(0, 8).toUpperCase(),
-    fiscalYear: 'Custom Uploaded Report FY24',
-    sector: 'Analyzed via TradeSense AI Engine',
+    companyName,
+    symbol,
+    fiscalYear: `Custom Audit • ${rawTitle.slice(0, 28)}`,
+    sector: 'Parsed Financial Document',
     marketVerdict: verdict,
     riskScore,
-    targetHorizon: '1-2 Years Medium Term',
+    targetHorizon: riskScore <= 4 ? '1–3 Years Compounding' : 'Monitor Quarterly Execution',
     financialMetrics: {
-      revenueGrowth: hasGrowth ? '+18.4% YoY' : '+4.2% YoY',
-      netProfitMargin: hasLoss ? '3.8% (Compressed)' : '14.2% (Healthy)',
-      debtToEquity: hasHighDebt ? '1.45x (Elevated)' : '0.35x (Prudent)',
-      roe: hasLoss ? '8.4%' : '21.6%',
-      peRatio: '22.4x (Industry Median)',
-      fiiDiiHolding: '34.2% (Stable)',
+      revenueGrowth: revMetric,
+      netProfitMargin: patMetric,
+      debtToEquity: deMetric,
+      roe: roeMetric,
+      peRatio: peMetric,
+      fiiDiiHolding: fiiMetric,
     },
     languages: {
       en: {
-        title: `${title} AI Forensic Analysis`,
-        summary: `Our AI NLP parser evaluated ${title}. The document shows ${hasGrowth ? 'positive topline expansion and operating cash resiliency' : 'subdued margin trends'} with key risks in ${hasHighDebt ? 'balance sheet leverage' : 'working capital days'}.`,
-        greenBullets: [
-          'Audited document confirms active operations and core revenue generation.',
-          hasGrowth ? 'Topline trajectory signals demand continuity in key segments.' : 'Working capital optimization program initiated by management.',
-          'Statutory compliance certifications and governance disclosures meet listing standards.'
-        ],
-        redBullets: [
-          hasHighDebt ? 'Elevated debt obligations require monitoring of interest coverage ratio.' : 'Inflationary raw material inputs may pressure gross margin spread.',
-          'Sensitivity to general macro cycle and sector demand swings.'
-        ]
+        title: `${companyName} — Extracted Document Forensic Audit`,
+        summary: `Analyzed "${rawTitle}" (${cleanText.split(/\s+/).length} words, ${posCountTotal} positive catalysts vs. ${negCountTotal} risk markers detected). ${detectedStatsBanner}Risk score computed at ${riskScore}/10 (${verdict}).`,
+        greenBullets: greenBulletsEn,
+        redBullets: redBulletsEn,
       },
       hi: {
-        title: `${title} AI वित्तीय रिपोर्ट विश्लेषण`,
-        summary: `TradeSense AI ने आपके द्वारा अपलोड की गई रिपोर्ट ${title} का विश्लेषण किया है। कंपनी के वित्तीय दस्तावेज़ में ${hasGrowth ? 'राजस्व वृद्धि के सकारात्मक संकेत' : 'मार्जिन पर दबाव'} पाया गया है।`,
-        greenBullets: [
-          '🟢 कंपनी के मुख्य कारोबार से सकारात्मक राजस्व और परिचालन जारी है।',
-          hasGrowth ? '🟢 प्रमुख सेगमेंट में मजबूत बिक्री और मांग का विस्तार।' : '🟢 कार्यशील पूंजी (Working Capital) में सुधार के प्रयास।'
-        ],
-        redBullets: [
-          hasHighDebt ? '🔴 कर्ज और देनदारियों के स्तर पर निगरानी रखने की आवश्यकता।' : '🔴 कच्चे माल की महंगाई और ब्याज दरों का जोखिम।'
-        ]
+        title: `${companyName} — अपलोड किए गए दस्तावेज़ का विश्लेषण`,
+        summary: `TradeSense ने "${rawTitle}" (${cleanText.split(/\s+/).length} शब्द) का विश्लेषण किया है। दस्तावेज़ में ${posCountTotal} सकारात्मक ग्रोथ संकेत और ${negCountTotal} जोखिम बिंदु मिले हैं। कुल जोखिम स्कोर ${riskScore}/10 (${verdict}) है।`,
+        greenBullets: greenBulletsEn.map((b, i) =>
+          i === 0 ? `🟢 दस्तावेज़ से प्रमुख सकारात्मक बिंदु: ${b}` : `🟢 ${b}`
+        ),
+        redBullets: redBulletsEn.map((b, i) =>
+          i === 0 ? `🔴 मुख्य जोखिम / ध्यान देने योग्य बिंदु: ${b}` : `🔴 ${b}`
+        ),
       },
       gu: {
-        title: `${title} AI વાર્ષિક અહેવાલ વિશ્લેષણ`,
-        summary: `TradeSense AI એ અપલોડ કરેલા દસ્તાવેજ ${title} નું વિશ્લેષણ કર્યું છે. પરિણામો સકારાત્મક છે.`,
-        greenBullets: [
-          '🟢 કંપનીના મુખ્ય વ્યવસાયમાંથી સતત આવક.',
-          '🟢 નાણાકીય પરિણામોમાં સ્થિરતા.'
-        ],
-        redBullets: [
-          '🔴 બજારના જોખમો અને આર્થિક ફેરફારો સામે તકેદારી.'
-        ]
-      }
-    }
+        title: `${companyName} — અપલોડ કરેલા દસ્તાવેજનું વિશ્લેષણ`,
+        summary: `TradeSense એ "${rawTitle}" (${cleanText.split(/\s+/).length} શબ્દો) નું વિશ્લેષણ કર્યું છે. ${posCountTotal} હકારાત્મક પરિબળો અને ${negCountTotal} જોખમ સંકેતો મળ્યા છે (Risk Score: ${riskScore}/10 • ${verdict}).`,
+        greenBullets: greenBulletsEn.map(b => `🟢 ${b}`),
+        redBullets: redBulletsEn.map(b => `🔴 ${b}`),
+      },
+    },
   };
 }

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { UserProfile } from '../types';
+import { validateEmail, validateMobileNumber } from '../utils/validation';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -107,12 +108,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, [registeredAccounts]);
 
   const login = (email: string, pass: string, phone?: string, name?: string) => {
-    if (!email || !pass) {
+    const emailCheck = validateEmail(email || '');
+    if (!emailCheck.valid) {
+      return { success: false, message: emailCheck.error || 'Please enter a valid email address.' };
+    }
+    if (!pass) {
       return { success: false, message: 'Please enter both email and password.' };
     }
 
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanPhone = phone?.trim() || '';
+    const cleanEmail = emailCheck.normalized;
+    const cleanPhone = phone?.replace(/\D/g, '') || '';
 
     // Verify against registered accounts
     const account = registeredAccounts.find(acc => acc.user.email.toLowerCase() === cleanEmail);
@@ -151,12 +156,33 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const register = (name: string, email: string, pass: string, phone?: string) => {
-    if (!name || !email || !pass) {
-      return { success: false, message: 'Please fill in all registration fields.' };
+    const cleanName = name.trim();
+    if (cleanName.length < 2) {
+      return { success: false, message: 'Please enter your full name (at least 2 characters).' };
     }
 
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanPhone = phone?.trim() || '';
+    const emailCheck = validateEmail(email || '');
+    if (!emailCheck.valid) {
+      return {
+        success: false,
+        message: emailCheck.error || 'Please enter a valid email address (e.g., name@example.com).'
+      };
+    }
+
+    const mobileCheck = validateMobileNumber(phone || '');
+    if (!mobileCheck.valid) {
+      return {
+        success: false,
+        message: mobileCheck.error || 'Please enter a valid 10-digit mobile number.'
+      };
+    }
+
+    if (!pass || pass.length < 4) {
+      return { success: false, message: 'Password must be at least 4 characters.' };
+    }
+
+    const cleanEmail = emailCheck.normalized;
+    const cleanPhone = mobileCheck.normalized;
 
     // Check if account already exists with same email, mobile number, or name
     const emailExists = registeredAccounts.some(acc => acc.user.email.toLowerCase() === cleanEmail);
@@ -186,7 +212,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
 
     const newUser: UserProfile = {
-      id: `usr-${Date.now()}`,
+      id: `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       name: name.trim(),
       email: cleanEmail,
       phone: cleanPhone,
@@ -194,6 +220,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       joinedAt: Date.now(),
       notificationsEnabled: true,
     };
+
+    // Ensure no legacy unscoped or leftover storage keys bleed into the fresh account
+    ['ts_cash_balance', 'ts_positions', 'ts_order_history', 'ts_reset_count'].forEach(k =>
+      localStorage.removeItem(k)
+    );
+    localStorage.removeItem(`ts_acct_${newUser.id}_trading`);
+    localStorage.removeItem(`ts_acct_${newUser.id}_sentinel`);
+    localStorage.removeItem(`ts_acct_${newUser.id}_chat`);
 
     const newAccount: StoredAccount = {
       user: newUser,
@@ -214,11 +248,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     if (!newPass || newPass.length < 4) {
       return { success: false, message: 'New password must be at least 4 characters.' };
     }
+    const cleanEmail = email.trim().toLowerCase();
+    setRegisteredAccounts(prev =>
+      prev.map(acc =>
+        acc.user.email.toLowerCase() === cleanEmail ? { ...acc, pass: newPass } : acc
+      )
+    );
     setSavedPassword(newPass);
     localStorage.setItem('ts_user_password', newPass);
-    if (user && user.email.toLowerCase() === email.toLowerCase()) {
-      // password reset for current user
-    }
     return { success: true, message: 'Password reset successfully! You can now log in.' };
   };
 
@@ -227,17 +264,27 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const nextState = enabled !== undefined ? enabled : !user.notificationsEnabled;
     const updatedUser = { ...user, notificationsEnabled: nextState };
     setUser(updatedUser);
+    setRegisteredAccounts(prev =>
+      prev.map(acc => (acc.user.id === updatedUser.id ? { ...acc, user: updatedUser } : acc))
+    );
     return nextState;
   };
 
   const guestLogin = () => {
     const guestUser: UserProfile = {
-      id: `guest-${Date.now()}`,
+      id: `guest-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       name: 'Guest Trader',
       email: 'guest@tradesense.pro',
       isGuest: true,
       joinedAt: Date.now(),
+      notificationsEnabled: true,
     };
+    ['ts_cash_balance', 'ts_positions', 'ts_order_history', 'ts_reset_count'].forEach(k =>
+      localStorage.removeItem(k)
+    );
+    localStorage.removeItem(`ts_acct_${guestUser.id}_trading`);
+    localStorage.removeItem(`ts_acct_${guestUser.id}_sentinel`);
+    localStorage.removeItem(`ts_acct_${guestUser.id}_chat`);
     setUser(guestUser);
     setSavedPassword('guest');
     localStorage.setItem('ts_user_password', 'guest');
@@ -247,8 +294,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const unlockApp = (pass: string) => {
+    const registeredPass = user
+      ? registeredAccounts.find(acc => acc.user.id === user.id)?.pass
+      : undefined;
+    const validPass = registeredPass || savedPassword;
     // Check against user's registered password or guest mode
-    if ((savedPassword && pass === savedPassword) || (user?.isGuest && pass === 'guest')) {
+    if ((validPass && pass === validPass) || (user?.isGuest && pass === 'guest')) {
       setIsLocked(false);
       sessionStorage.setItem('ts_unlocked_session', 'true');
       return { success: true, message: 'Terminal unlocked successfully!' };

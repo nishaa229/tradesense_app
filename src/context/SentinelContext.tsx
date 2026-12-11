@@ -1,10 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
 import { OvertradingAlert, Order } from '../types';
 import { soundEffects } from '../utils/audioAlerts';
+import { useAuth } from './AuthContext';
 
 interface SentinelContextType {
   activeAlert: OvertradingAlert | null;
   alertHistory: OvertradingAlert[];
+  unreadAlertCount: number;
   recentTradeCount15m: number;
   threatLevel: 'NORMAL' | 'ELEVATED' | 'DANGER';
   disciplineScore: number;
@@ -13,6 +15,8 @@ interface SentinelContextType {
   startCoolDown: (minutes?: number) => void;
   stopCoolDown: () => void;
   dismissAlert: () => void;
+  acknowledgeAllAlerts: () => void;
+  clearAlertHistory: () => void;
   registerTrade: (order: Order) => void;
   simulateExternalBrokerTrade: (broker: 'Angel One' | 'Groww' | 'Zerodha', count?: number) => void;
   guardianEnabled: boolean;
@@ -24,26 +28,101 @@ const SentinelContext = createContext<SentinelContextType | undefined>(undefined
 const THRESHOLD_ELEVATED = 3;
 const THRESHOLD_DANGER = 5;
 
-export const SentinelProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [guardianEnabled, setGuardianEnabled] = useState<boolean>(true);
-  const [tradeTimestamps, setTradeTimestamps] = useState<number[]>([]);
-  const [activeAlert, setActiveAlert] = useState<OvertradingAlert | null>(null);
-  const [alertHistory, setAlertHistory] = useState<OvertradingAlert[]>([]);
-  const [coolDownSecondsRemaining, setCoolDownSecondsRemaining] = useState<number>(0);
+interface ScopedSentinelState {
+  accountId: string | null;
+  guardianEnabled: boolean;
+  tradeTimestamps: number[];
+  alertHistory: OvertradingAlert[];
+  coolDownEndAt: number;
+}
 
-  // Cool-down countdown timer
+const getSentinelStorageKey = (accountId: string) => `ts_acct_${accountId}_sentinel`;
+
+const loadSentinelStateForAccount = (accountId: string | null): ScopedSentinelState => {
+  if (!accountId) {
+    return {
+      accountId: null,
+      guardianEnabled: true,
+      tradeTimestamps: [],
+      alertHistory: [],
+      coolDownEndAt: 0,
+    };
+  }
+
+  try {
+    const raw = localStorage.getItem(getSentinelStorageKey(accountId));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        accountId,
+        guardianEnabled: typeof parsed.guardianEnabled === 'boolean' ? parsed.guardianEnabled : true,
+        tradeTimestamps: Array.isArray(parsed.tradeTimestamps) ? parsed.tradeTimestamps : [],
+        alertHistory: Array.isArray(parsed.alertHistory) ? parsed.alertHistory : [],
+        coolDownEndAt: typeof parsed.coolDownEndAt === 'number' ? parsed.coolDownEndAt : 0,
+      };
+    }
+  } catch {
+    // Fall back to fresh sentinel state
+  }
+
+  return {
+    accountId,
+    guardianEnabled: true,
+    tradeTimestamps: [],
+    alertHistory: [],
+    coolDownEndAt: 0,
+  };
+};
+
+export const SentinelProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
+  const activeAccountId = user?.id || null;
+
+  const [sentinelState, setSentinelState] = useState<ScopedSentinelState>(() =>
+    loadSentinelStateForAccount(activeAccountId)
+  );
+  const [activeAlert, setActiveAlert] = useState<OvertradingAlert | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  // Reset modal alert and swap strictly to new account's sentinel storage on account switch/creation
   useEffect(() => {
-    if (coolDownSecondsRemaining <= 0) return;
+    setActiveAlert(null);
+    setSentinelState(loadSentinelStateForAccount(activeAccountId));
+  }, [activeAccountId]);
+
+  // Persist strictly under the owning account key
+  useEffect(() => {
+    if (!sentinelState.accountId) return;
+    const { guardianEnabled, tradeTimestamps, alertHistory, coolDownEndAt } = sentinelState;
+    localStorage.setItem(
+      getSentinelStorageKey(sentinelState.accountId),
+      JSON.stringify({ guardianEnabled, tradeTimestamps, alertHistory, coolDownEndAt })
+    );
+  }, [sentinelState]);
+
+  // Cool-down countdown ticker
+  const coolDownSecondsRemaining =
+    sentinelState.coolDownEndAt > nowMs
+      ? Math.max(0, Math.ceil((sentinelState.coolDownEndAt - nowMs) / 1000))
+      : 0;
+
+  useEffect(() => {
+    if (sentinelState.coolDownEndAt <= Date.now()) return;
+    setNowMs(Date.now());
     const interval = setInterval(() => {
-      setCoolDownSecondsRemaining(prev => Math.max(0, prev - 1));
+      const current = Date.now();
+      setNowMs(current);
+      if (current >= sentinelState.coolDownEndAt) {
+        setSentinelState(prev => ({ ...prev, coolDownEndAt: 0 }));
+      }
     }, 1000);
     return () => clearInterval(interval);
-  }, [coolDownSecondsRemaining]);
+  }, [sentinelState.coolDownEndAt]);
 
   // Calculate trades in last 15 minutes
   const now = Date.now();
   const fifteenMinutesAgo = now - 15 * 60 * 1000;
-  const recent15m = tradeTimestamps.filter(t => t >= fifteenMinutesAgo).length;
+  const recent15m = sentinelState.tradeTimestamps.filter(t => t >= fifteenMinutesAgo).length;
 
   // Determine threat level
   let threatLevel: 'NORMAL' | 'ELEVATED' | 'DANGER' = 'NORMAL';
@@ -56,7 +135,7 @@ export const SentinelProvider: React.FC<{ children: ReactNode }> = ({ children }
   // Calculate trader emotional discipline score (0 - 100)
   const disciplineScore = Math.max(10, Math.min(100, 100 - (recent15m * 14)));
 
-  const triggerAlert = useCallback((tradeCount: number, brokerApp?: string) => {
+  const buildAlert = useCallback((tradeCount: number, brokerApp?: string): OvertradingAlert => {
     soundEffects.playWarningSound();
     const newAlert: OvertradingAlert = {
       id: `alert-${Date.now()}`,
@@ -70,9 +149,6 @@ export const SentinelProvider: React.FC<{ children: ReactNode }> = ({ children }
       acknowledged: false
     };
 
-    setActiveAlert(newAlert);
-    setAlertHistory(prev => [newAlert, ...prev]);
-
     // Send native browser notification if granted
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
       try {
@@ -84,22 +160,36 @@ export const SentinelProvider: React.FC<{ children: ReactNode }> = ({ children }
         // Notification permission or mobile handler
       }
     }
+
+    return newAlert;
   }, []);
 
   const registerTrade = useCallback((order: Order) => {
-    if (!guardianEnabled) return;
-
     const currentNow = Date.now();
-    setTradeTimestamps(prev => {
-      const updated = [...prev, currentNow];
+    let triggered: OvertradingAlert | null = null;
+
+    setSentinelState(prev => {
+      if (!prev.guardianEnabled) return prev;
+      const updated = [...prev.tradeTimestamps, currentNow];
       const recentWindow = updated.filter(t => t >= currentNow - 15 * 60 * 1000);
 
+      let nextHistory = prev.alertHistory;
       if (recentWindow.length >= THRESHOLD_DANGER) {
-        triggerAlert(recentWindow.length, order.source !== 'TradeSense' ? order.source : undefined);
+        triggered = buildAlert(recentWindow.length, order.source !== 'TradeSense' ? order.source : undefined);
+        nextHistory = [triggered, ...prev.alertHistory];
       }
-      return updated;
+
+      return {
+        ...prev,
+        tradeTimestamps: updated,
+        alertHistory: nextHistory,
+      };
     });
-  }, [guardianEnabled, triggerAlert]);
+
+    if (triggered) {
+      setActiveAlert(triggered);
+    }
+  }, [buildAlert]);
 
   // Simulate incoming rapid scalp trades from external apps like Angel One or Groww
   const simulateExternalBrokerTrade = (broker: 'Angel One' | 'Groww' | 'Zerodha', count: number = 3) => {
@@ -109,40 +199,70 @@ export const SentinelProvider: React.FC<{ children: ReactNode }> = ({ children }
       newTimestamps.push(currentNow - i * 15000);
     }
 
-    setTradeTimestamps(prev => {
-      const combined = [...prev, ...newTimestamps];
+    let triggered: OvertradingAlert | null = null;
+    setSentinelState(prev => {
+      const combined = [...prev.tradeTimestamps, ...newTimestamps];
       const recentWindow = combined.filter(t => t >= currentNow - 15 * 60 * 1000);
+      let nextHistory = prev.alertHistory;
       if (recentWindow.length >= THRESHOLD_DANGER) {
-        triggerAlert(recentWindow.length, broker);
+        triggered = buildAlert(recentWindow.length, broker);
+        nextHistory = [triggered, ...prev.alertHistory];
       }
-      return combined;
+      return {
+        ...prev,
+        tradeTimestamps: combined,
+        alertHistory: nextHistory,
+      };
     });
+
+    if (triggered) {
+      setActiveAlert(triggered);
+    }
   };
 
   const startCoolDown = (minutes: number = 5) => {
-    setCoolDownSecondsRemaining(minutes * 60);
+    const current = Date.now();
+    setNowMs(current);
+    setSentinelState(prev => ({
+      ...prev,
+      coolDownEndAt: current + minutes * 60 * 1000,
+    }));
     if (activeAlert) {
       setActiveAlert(null);
     }
   };
 
   const stopCoolDown = () => {
-    setCoolDownSecondsRemaining(0);
+    setSentinelState(prev => ({ ...prev, coolDownEndAt: 0 }));
   };
 
   const dismissAlert = () => {
     setActiveAlert(null);
   };
 
+  const acknowledgeAllAlerts = useCallback(() => {
+    setSentinelState(prev => ({
+      ...prev,
+      alertHistory: prev.alertHistory.map(a => ({ ...a, acknowledged: true })),
+    }));
+  }, []);
+
+  const clearAlertHistory = useCallback(() => {
+    setSentinelState(prev => ({ ...prev, alertHistory: [] }));
+  }, []);
+
   const toggleGuardian = () => {
-    setGuardianEnabled(prev => !prev);
+    setSentinelState(prev => ({ ...prev, guardianEnabled: !prev.guardianEnabled }));
   };
+
+  const unreadAlertCount = sentinelState.alertHistory.filter(a => !a.acknowledged).length;
 
   return (
     <SentinelContext.Provider
       value={{
         activeAlert,
-        alertHistory,
+        alertHistory: sentinelState.alertHistory,
+        unreadAlertCount,
         recentTradeCount15m: recent15m,
         threatLevel,
         disciplineScore,
@@ -151,9 +271,11 @@ export const SentinelProvider: React.FC<{ children: ReactNode }> = ({ children }
         startCoolDown,
         stopCoolDown,
         dismissAlert,
+        acknowledgeAllAlerts,
+        clearAlertHistory,
         registerTrade,
         simulateExternalBrokerTrade,
-        guardianEnabled,
+        guardianEnabled: sentinelState.guardianEnabled,
         toggleGuardian
       }}
     >

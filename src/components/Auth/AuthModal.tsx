@@ -1,6 +1,37 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { TrendingUp, Mail, Lock, User, Eye, EyeOff, ShieldCheck, Zap, X, LogIn, UserPlus, Phone, ArrowLeft, Bell } from 'lucide-react';
+import { sanitizeMobileDigits, validateEmail, validateMobileNumber } from '../../utils/validation';
+import {
+  TrendingUp,
+  Mail,
+  Lock,
+  User,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+  Zap,
+  X,
+  LogIn,
+  UserPlus,
+  Phone,
+  ArrowLeft,
+  Bell,
+  AlertCircle,
+} from 'lucide-react';
+
+interface FieldErrors {
+  name?: string;
+  email?: string;
+  phone?: string;
+  password?: string;
+}
+
+interface TouchedFields {
+  name?: boolean;
+  email?: boolean;
+  phone?: boolean;
+  password?: boolean;
+}
 
 export const AuthModal: React.FC = () => {
   const { user, isAuthModalOpen, closeAuthModal, login, register, guestLogin, switchToPreviousAccount } = useAuth();
@@ -12,6 +43,13 @@ export const AuthModal: React.FC = () => {
   const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [touched, setTouched] = useState<TouchedFields>({});
+
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const phoneInputRef = useRef<HTMLInputElement | null>(null);
+  const passwordInputRef = useRef<HTMLInputElement | null>(null);
 
   // Notification permission prompt step after login
   const [showNotificationPrompt, setShowNotificationPrompt] = useState<boolean>(false);
@@ -21,23 +59,170 @@ export const AuthModal: React.FC = () => {
 
   if (!isAuthModalOpen) return null;
 
+  const getSingleFieldError = (
+    field: keyof FieldErrors,
+    val: string,
+    mode: 'LOGIN' | 'REGISTER' = tab
+  ): string | undefined => {
+    if (field === 'name' && mode === 'REGISTER') {
+      if (val.trim().length < 2) return 'Please enter your full name (at least 2 characters)';
+      return undefined;
+    }
+    if (field === 'email') {
+      const check = validateEmail(val);
+      return check.valid ? undefined : check.error || 'Please enter a valid email address (e.g., name@example.com)';
+    }
+    if (field === 'phone' && mode === 'REGISTER') {
+      const check = validateMobileNumber(val);
+      return check.valid ? undefined : check.error || 'Please enter a valid 10-digit mobile number';
+    }
+    if (field === 'password') {
+      if (!val) return 'Password is required';
+      if (mode === 'REGISTER' && val.length < 4) return 'Password must be at least 4 characters';
+      return undefined;
+    }
+    return undefined;
+  };
+
+  const resetValidationState = () => {
+    setFeedback(null);
+    setFieldErrors({});
+    setTouched({});
+  };
+
+  const handleFieldBlur = (field: keyof FieldErrors, val: string) => {
+    setTouched(prev => ({ ...prev, [field]: true }));
+    const err = getSingleFieldError(field, val);
+    setFieldErrors(prev => ({ ...prev, [field]: err }));
+  };
+
+  const handleNameChange = (val: string) => {
+    setName(val);
+    setFeedback(null);
+    if (touched.name || fieldErrors.name) {
+      setFieldErrors(prev => ({ ...prev, name: getSingleFieldError('name', val) }));
+    }
+  };
+
+  const handleEmailChange = (val: string) => {
+    setEmail(val);
+    setFeedback(null);
+    // Validate live while typing in Sign Up (or once touched/invalid) so malformed emails flag immediately
+    if (tab === 'REGISTER' ? (val.trim().length > 0 || touched.email || fieldErrors.email) : (touched.email || fieldErrors.email)) {
+      setTouched(prev => ({ ...prev, email: true }));
+      setFieldErrors(prev => ({ ...prev, email: getSingleFieldError('email', val) }));
+    }
+  };
+
+  const handlePhoneChange = (rawVal: string) => {
+    // Strip non-digits and cap strictly at 10 digits
+    const cleanDigits = sanitizeMobileDigits(rawVal);
+    const hadNonDigits = /[^\d]/.test(rawVal);
+    const exceededLimit = rawVal.replace(/\D/g, '').length > 10;
+
+    setPhone(cleanDigits);
+    setFeedback(null);
+
+    if (hadNonDigits && cleanDigits.length < 10) {
+      setTouched(prev => ({ ...prev, phone: true }));
+      setFieldErrors(prev => ({ ...prev, phone: 'Please enter digits only (10-digit mobile number)' }));
+      return;
+    }
+
+    if (exceededLimit) {
+      setTouched(prev => ({ ...prev, phone: true }));
+      const check = validateMobileNumber(cleanDigits);
+      setFieldErrors(prev => ({
+        ...prev,
+        phone: check.valid ? undefined : check.error || 'Mobile number cannot exceed 10 digits',
+      }));
+      return;
+    }
+
+    if (touched.phone || fieldErrors.phone) {
+      setFieldErrors(prev => ({ ...prev, phone: getSingleFieldError('phone', cleanDigits) }));
+    }
+  };
+
+  const handlePasswordChange = (val: string) => {
+    setPassword(val);
+    setFeedback(null);
+    if (touched.password || fieldErrors.password) {
+      setFieldErrors(prev => ({ ...prev, password: getSingleFieldError('password', val) }));
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
 
     if (tab === 'LOGIN') {
-      const res = login(email, password, phone, name);
+      const emailErr = getSingleFieldError('email', email, 'LOGIN');
+      const passErr = getSingleFieldError('password', password, 'LOGIN');
+      const nextErrors: FieldErrors = { email: emailErr, password: passErr };
+
+      setTouched(prev => ({ ...prev, email: true, password: true }));
+      setFieldErrors(nextErrors);
+
+      if (emailErr) {
+        emailInputRef.current?.focus();
+        return;
+      }
+      if (passErr) {
+        passwordInputRef.current?.focus();
+        return;
+      }
+
+      const cleanEmail = email.trim().toLowerCase();
+      const res = login(cleanEmail, password, phone, name);
       if (!res.success) {
         setFeedback({ type: 'error', message: res.message });
       } else {
+        resetValidationState();
         sessionStorage.removeItem('ts_return_to_lock');
         setShowNotificationPrompt(true);
       }
     } else {
-      const res = register(name, email, password, phone);
+      const nameErr = getSingleFieldError('name', name, 'REGISTER');
+      const emailErr = getSingleFieldError('email', email, 'REGISTER');
+      const phoneErr = getSingleFieldError('phone', phone, 'REGISTER');
+      const passErr = getSingleFieldError('password', password, 'REGISTER');
+
+      const nextErrors: FieldErrors = {
+        name: nameErr,
+        email: emailErr,
+        phone: phoneErr,
+        password: passErr,
+      };
+
+      setTouched({ name: true, email: true, phone: true, password: true });
+      setFieldErrors(nextErrors);
+
+      if (nameErr) {
+        nameInputRef.current?.focus();
+        return;
+      }
+      if (emailErr) {
+        emailInputRef.current?.focus();
+        return;
+      }
+      if (phoneErr) {
+        phoneInputRef.current?.focus();
+        return;
+      }
+      if (passErr) {
+        passwordInputRef.current?.focus();
+        return;
+      }
+
+      const cleanEmail = email.trim().toLowerCase();
+      const res = register(name.trim(), cleanEmail, password, phone);
       if (!res.success) {
         setFeedback({ type: 'error', message: res.message });
+        if (res.message.toLowerCase().includes('email')) emailInputRef.current?.focus();
+        else if (res.message.toLowerCase().includes('mobile')) phoneInputRef.current?.focus();
       } else {
+        resetValidationState();
         sessionStorage.removeItem('ts_return_to_lock');
         setShowNotificationPrompt(true);
       }
@@ -142,7 +327,7 @@ export const AuthModal: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setTab('LOGIN');
-                  setFeedback(null);
+                  resetValidationState();
                 }}
                 className={`py-2 rounded-full text-xs font-bold transition flex items-center justify-center gap-1.5 ${
                   tab === 'LOGIN'
@@ -157,7 +342,7 @@ export const AuthModal: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setTab('REGISTER');
-                  setFeedback(null);
+                  resetValidationState();
                 }}
                 className={`py-2 rounded-full text-xs font-bold transition flex items-center justify-center gap-1.5 ${
                   tab === 'REGISTER'
@@ -170,7 +355,7 @@ export const AuthModal: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-3.5">
+            <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
               {tab === 'REGISTER' && (
                 <div>
                   <label className="text-xs text-[var(--ts-text-secondary)] block mb-1 font-medium">
@@ -179,14 +364,30 @@ export const AuthModal: React.FC = () => {
                   <div className="relative">
                     <User className="w-4 h-4 text-[var(--ts-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
+                      ref={nameInputRef}
                       type="text"
                       placeholder="e.g. Nisha Parmar"
                       value={name}
-                      onChange={e => setName(e.target.value)}
+                      onChange={e => handleNameChange(e.target.value)}
+                      onBlur={() => handleFieldBlur('name', name)}
+                      aria-invalid={!!fieldErrors.name}
+                      style={
+                        fieldErrors.name
+                          ? { borderColor: 'var(--ts-loss)', boxShadow: '0 0 0 2px var(--ts-loss-bg)' }
+                          : undefined
+                      }
                       className="w-full ts-input rounded-2xl pl-10 pr-3 py-2.5 text-xs"
-                      required
                     />
                   </div>
+                  {fieldErrors.name && (
+                    <p
+                      className="mt-1.5 text-[11px] font-medium flex items-center gap-1.5"
+                      style={{ color: 'var(--ts-loss)' }}
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{fieldErrors.name}</span>
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -197,31 +398,79 @@ export const AuthModal: React.FC = () => {
                 <div className="relative">
                   <Mail className="w-4 h-4 text-[var(--ts-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
+                    ref={emailInputRef}
                     type="email"
                     placeholder="trader@example.com"
                     value={email}
-                    onChange={e => setEmail(e.target.value)}
+                    onChange={e => handleEmailChange(e.target.value)}
+                    onBlur={() => handleFieldBlur('email', email)}
+                    aria-invalid={!!fieldErrors.email}
+                    style={
+                      fieldErrors.email
+                        ? { borderColor: 'var(--ts-loss)', boxShadow: '0 0 0 2px var(--ts-loss-bg)' }
+                        : undefined
+                    }
                     className="w-full ts-input rounded-2xl pl-10 pr-3 py-2.5 text-xs"
-                    required
                   />
                 </div>
+                {fieldErrors.email && (
+                  <p
+                    className="mt-1.5 text-[11px] font-medium flex items-center gap-1.5"
+                    style={{ color: 'var(--ts-loss)' }}
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{fieldErrors.email}</span>
+                  </p>
+                )}
               </div>
 
               {tab === 'REGISTER' && (
                 <div>
-                  <label className="text-xs text-[var(--ts-text-secondary)] block mb-1 font-medium">
-                    Mobile Number <span className="opacity-65 font-normal">(Optional)</span>
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs text-[var(--ts-text-secondary)] font-medium">
+                      Mobile Number
+                    </label>
+                    <span
+                      className="text-[10px] font-mono font-semibold"
+                      style={{
+                        color: phone.length === 10 && !fieldErrors.phone ? 'var(--ts-profit)' : 'var(--ts-text-muted)',
+                      }}
+                    >
+                      {phone.length}/10 digits
+                    </span>
+                  </div>
                   <div className="relative">
                     <Phone className="w-4 h-4 text-[var(--ts-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <span className="text-[11px] font-mono font-bold text-[var(--ts-text-secondary)] absolute left-9 top-1/2 -translate-y-1/2 select-none">
+                      +91
+                    </span>
                     <input
+                      ref={phoneInputRef}
                       type="tel"
-                      placeholder="+91 98765 43210"
+                      inputMode="numeric"
+                      maxLength={10}
+                      placeholder="9876543210"
                       value={phone}
-                      onChange={e => setPhone(e.target.value)}
-                      className="w-full ts-input rounded-2xl pl-10 pr-3 py-2.5 text-xs font-mono"
+                      onChange={e => handlePhoneChange(e.target.value)}
+                      onBlur={() => handleFieldBlur('phone', phone)}
+                      aria-invalid={!!fieldErrors.phone}
+                      style={
+                        fieldErrors.phone
+                          ? { borderColor: 'var(--ts-loss)', boxShadow: '0 0 0 2px var(--ts-loss-bg)' }
+                          : undefined
+                      }
+                      className="w-full ts-input rounded-2xl pl-[68px] pr-3 py-2.5 text-xs font-mono tracking-wider"
                     />
                   </div>
+                  {fieldErrors.phone && (
+                    <p
+                      className="mt-1.5 text-[11px] font-medium flex items-center gap-1.5"
+                      style={{ color: 'var(--ts-loss)' }}
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{fieldErrors.phone}</span>
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -232,12 +481,19 @@ export const AuthModal: React.FC = () => {
                 <div className="relative">
                   <Lock className="w-4 h-4 text-[var(--ts-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
+                    ref={passwordInputRef}
                     type={showPassword ? 'text' : 'password'}
                     placeholder="••••••••"
                     value={password}
-                    onChange={e => setPassword(e.target.value)}
+                    onChange={e => handlePasswordChange(e.target.value)}
+                    onBlur={() => handleFieldBlur('password', password)}
+                    aria-invalid={!!fieldErrors.password}
+                    style={
+                      fieldErrors.password
+                        ? { borderColor: 'var(--ts-loss)', boxShadow: '0 0 0 2px var(--ts-loss-bg)' }
+                        : undefined
+                    }
                     className="w-full ts-input rounded-2xl pl-10 pr-10 py-2.5 text-xs font-mono"
-                    required
                   />
                   <button
                     type="button"
@@ -247,6 +503,15 @@ export const AuthModal: React.FC = () => {
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+                {fieldErrors.password && (
+                  <p
+                    className="mt-1.5 text-[11px] font-medium flex items-center gap-1.5"
+                    style={{ color: 'var(--ts-loss)' }}
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{fieldErrors.password}</span>
+                  </p>
+                )}
               </div>
 
               {feedback && (
@@ -264,7 +529,8 @@ export const AuthModal: React.FC = () => {
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-full ts-btn-primary font-bold text-xs md:text-sm tracking-wide"
+                disabled={tab === 'REGISTER' && (!!fieldErrors.email || !!fieldErrors.phone)}
+                className="w-full py-3 rounded-full ts-btn-primary disabled:opacity-50 disabled:cursor-not-allowed font-bold text-xs md:text-sm tracking-wide transition-opacity"
               >
                 {tab === 'LOGIN' ? 'Sign In to Terminal' : 'Create Trading Account'}
               </button>

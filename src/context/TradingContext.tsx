@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { Position, Order, UserPortfolio, OrderType, OrderMode } from '../types';
+import { Position, Order, UserPortfolio, OrderMode } from '../types';
 import { soundEffects } from '../utils/audioAlerts';
+import { useAuth } from './AuthContext';
 
 interface TradingContextType {
   portfolio: UserPortfolio;
@@ -17,109 +18,88 @@ interface TradingContextType {
 
 const DEFAULT_INITIAL_BALANCE = 100000;
 
+interface ScopedTradingState {
+  accountId: string | null;
+  cashBalance: number;
+  positions: Position[];
+  orders: Order[];
+  resetCount: number;
+}
+
+const getTradingStorageKey = (accountId: string) => `ts_acct_${accountId}_trading`;
+
+const loadTradingStateForAccount = (accountId: string | null): ScopedTradingState => {
+  if (!accountId) {
+    return {
+      accountId: null,
+      cashBalance: DEFAULT_INITIAL_BALANCE,
+      positions: [],
+      orders: [],
+      resetCount: 0,
+    };
+  }
+
+  try {
+    const raw = localStorage.getItem(getTradingStorageKey(accountId));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        accountId,
+        cashBalance: typeof parsed.cashBalance === 'number' && Number.isFinite(parsed.cashBalance)
+          ? parsed.cashBalance
+          : DEFAULT_INITIAL_BALANCE,
+        positions: Array.isArray(parsed.positions) ? parsed.positions : [],
+        orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+        resetCount: typeof parsed.resetCount === 'number' ? parsed.resetCount : 0,
+      };
+    }
+  } catch {
+    // Fall back cleanly to fresh account defaults
+  }
+
+  // Brand-new account or first visit: completely clean ₹1,00,000 balance, zero holdings, zero orders
+  return {
+    accountId,
+    cashBalance: DEFAULT_INITIAL_BALANCE,
+    positions: [],
+    orders: [],
+    resetCount: 0,
+  };
+};
+
 const TradingContext = createContext<TradingContextType | undefined>(undefined);
 
 export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  // Load persisted state or set defaults
-  const [cashBalance, setCashBalance] = useState<number>(() => {
-    const saved = localStorage.getItem('ts_cash_balance');
-    return saved !== null ? parseFloat(saved) : DEFAULT_INITIAL_BALANCE;
-  });
+  const { user } = useAuth();
+  const activeAccountId = user?.id || null;
 
-  const [positions, setPositions] = useState<Position[]>(() => {
-    const saved = localStorage.getItem('ts_positions');
-    return saved ? JSON.parse(saved) : [];
-  });
-
-  const [orders, setOrders] = useState<Order[]>(() => {
-    const saved = localStorage.getItem('ts_order_history');
-    if (saved) return JSON.parse(saved);
-
-    // Initial pre-filled demo history so the user immediately sees working analytics and post-mortem
-    const now = Date.now();
-    return [
-      {
-        id: 'ord-demo-1',
-        symbol: 'TATAMOTORS',
-        stockName: 'Tata Motors Ltd',
-        type: 'BUY',
-        mode: 'MARKET',
-        quantity: 25,
-        price: 792.00,
-        totalAmount: 19800,
-        timestamp: now - 3600 * 1000 * 24 * 2,
-        source: 'TradeSense',
-      },
-      {
-        id: 'ord-demo-2',
-        symbol: 'TATAMOTORS',
-        stockName: 'Tata Motors Ltd',
-        type: 'SELL',
-        mode: 'MARKET',
-        quantity: 25,
-        price: 810.00,
-        totalAmount: 20250,
-        realizedPnL: 450,
-        timestamp: now - 3600 * 1000 * 24,
-        source: 'TradeSense',
-      },
-      {
-        id: 'ord-demo-3',
-        symbol: 'RELIANCE',
-        stockName: 'Reliance Industries Ltd',
-        type: 'BUY',
-        mode: 'MARKET',
-        quantity: 10,
-        price: 1310.00,
-        totalAmount: 13100,
-        timestamp: now - 3600 * 1000 * 48,
-        source: 'Angel One',
-      },
-      {
-        id: 'ord-demo-4',
-        symbol: 'RELIANCE',
-        stockName: 'Reliance Industries Ltd',
-        type: 'SELL',
-        mode: 'MARKET',
-        quantity: 10,
-        price: 1285.00,
-        totalAmount: 12850,
-        realizedPnL: -250,
-        timestamp: now - 3600 * 1000 * 12,
-        source: 'Angel One',
-      }
-    ];
-  });
-
-  const [resetCount, setResetCount] = useState<number>(() => {
-    const saved = localStorage.getItem('ts_reset_count');
-    return saved ? parseInt(saved, 10) : 0;
-  });
-
+  const [accountState, setAccountState] = useState<ScopedTradingState>(() =>
+    loadTradingStateForAccount(activeAccountId)
+  );
   const [tradeCallback, setTradeCallbackState] = useState<((order: Order) => void) | undefined>();
 
-  // Persist state changes
+  // Swap immediately to isolated state whenever active account changes (register/login/logout/switch)
   useEffect(() => {
-    localStorage.setItem('ts_cash_balance', cashBalance.toString());
-  }, [cashBalance]);
+    setAccountState(loadTradingStateForAccount(activeAccountId));
+  }, [activeAccountId]);
 
+  // Persist strictly to this state's owning account key so previous user state never leaks
   useEffect(() => {
-    localStorage.setItem('ts_positions', JSON.stringify(positions));
-  }, [positions]);
+    if (!accountState.accountId) return;
+    const { cashBalance, positions, orders, resetCount } = accountState;
+    localStorage.setItem(
+      getTradingStorageKey(accountState.accountId),
+      JSON.stringify({ cashBalance, positions, orders, resetCount })
+    );
+  }, [accountState]);
 
-  useEffect(() => {
-    localStorage.setItem('ts_order_history', JSON.stringify(orders));
-  }, [orders]);
-
-  useEffect(() => {
-    localStorage.setItem('ts_reset_count', resetCount.toString());
-  }, [resetCount]);
+  const { cashBalance, positions, orders, resetCount } = accountState;
 
   // Update current values and unrealized P&L when prices move
   const updateLivePrices = (priceMap: Record<string, number>) => {
-    setPositions(prevPositions => {
+    setAccountState(prev => {
       let changed = false;
-      const updated = prevPositions.map(pos => {
+      const updatedPositions = prev.positions.map(pos => {
         const livePrice = priceMap[pos.symbol];
         if (livePrice && livePrice !== pos.currentPrice) {
           changed = true;
@@ -136,7 +116,7 @@ export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children })
         }
         return pos;
       });
-      return changed ? updated : prevPositions;
+      return changed ? { ...prev, positions: updatedPositions } : prev;
     });
   };
 
@@ -162,49 +142,6 @@ export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children })
       };
     }
 
-    // Deduct cash balance
-    const newCash = cashBalance - totalCost;
-    setCashBalance(parseFloat(newCash.toFixed(2)));
-
-    // Update positions
-    setPositions(prev => {
-      const existingIndex = prev.findIndex(p => p.symbol === symbol);
-      if (existingIndex >= 0) {
-        const existing = prev[existingIndex];
-        const newTotalQty = existing.quantity + quantity;
-        const newTotalInvested = existing.investedAmount + totalCost;
-        const newAvgPrice = newTotalInvested / newTotalQty;
-        const newCurrentValue = newTotalQty * price;
-        const newUnrealized = newCurrentValue - newTotalInvested;
-
-        const updated = [...prev];
-        updated[existingIndex] = {
-          ...existing,
-          quantity: newTotalQty,
-          averagePrice: parseFloat(newAvgPrice.toFixed(2)),
-          currentPrice: price,
-          investedAmount: parseFloat(newTotalInvested.toFixed(2)),
-          currentValue: parseFloat(newCurrentValue.toFixed(2)),
-          unrealizedPnL: parseFloat(newUnrealized.toFixed(2)),
-          unrealizedPnLPercent: parseFloat(((newUnrealized / newTotalInvested) * 100).toFixed(2))
-        };
-        return updated;
-      } else {
-        const newPos: Position = {
-          symbol,
-          stockName,
-          quantity,
-          averagePrice: price,
-          currentPrice: price,
-          investedAmount: parseFloat(totalCost.toFixed(2)),
-          currentValue: parseFloat(totalCost.toFixed(2)),
-          unrealizedPnL: 0,
-          unrealizedPnLPercent: 0
-        };
-        return [...prev, newPos];
-      }
-    });
-
     // Create Order Record
     const newOrder: Order = {
       id: `ord-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -219,7 +156,53 @@ export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children })
       source
     };
 
-    setOrders(prev => [newOrder, ...prev]);
+    setAccountState(prev => {
+      const nextCash = parseFloat(Math.max(0, prev.cashBalance - totalCost).toFixed(2));
+      const existingIndex = prev.positions.findIndex(p => p.symbol === symbol);
+      let nextPositions: Position[];
+
+      if (existingIndex >= 0) {
+        const existing = prev.positions[existingIndex];
+        const newTotalQty = existing.quantity + quantity;
+        const newTotalInvested = existing.investedAmount + totalCost;
+        const newAvgPrice = newTotalInvested / newTotalQty;
+        const newCurrentValue = newTotalQty * price;
+        const newUnrealized = newCurrentValue - newTotalInvested;
+
+        nextPositions = [...prev.positions];
+        nextPositions[existingIndex] = {
+          ...existing,
+          quantity: newTotalQty,
+          averagePrice: parseFloat(newAvgPrice.toFixed(2)),
+          currentPrice: price,
+          investedAmount: parseFloat(newTotalInvested.toFixed(2)),
+          currentValue: parseFloat(newCurrentValue.toFixed(2)),
+          unrealizedPnL: parseFloat(newUnrealized.toFixed(2)),
+          unrealizedPnLPercent: parseFloat(((newUnrealized / newTotalInvested) * 100).toFixed(2))
+        };
+      } else {
+        const newPos: Position = {
+          symbol,
+          stockName,
+          quantity,
+          averagePrice: price,
+          currentPrice: price,
+          investedAmount: parseFloat(totalCost.toFixed(2)),
+          currentValue: parseFloat(totalCost.toFixed(2)),
+          unrealizedPnL: 0,
+          unrealizedPnLPercent: 0
+        };
+        nextPositions = [...prev.positions, newPos];
+      }
+
+      return {
+        ...prev,
+        cashBalance: nextCash,
+        positions: nextPositions,
+        orders: [newOrder, ...prev.orders],
+      };
+    });
+
     soundEffects.playBuySound();
 
     if (tradeCallback) {
@@ -253,40 +236,6 @@ export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children })
     const costBasis = existing.averagePrice * quantity;
     const realizedGainLoss = saleAmount - costBasis;
 
-    // Credit cash balance with the gross sale proceeds
-    const newCash = cashBalance + saleAmount;
-    setCashBalance(parseFloat(newCash.toFixed(2)));
-
-    // Update positions
-    setPositions(prev => {
-      const idx = prev.findIndex(p => p.symbol === symbol);
-      if (idx === -1) return prev;
-
-      const pos = prev[idx];
-      const remainingQty = pos.quantity - quantity;
-
-      if (remainingQty <= 0) {
-        // Position completely closed
-        return prev.filter(p => p.symbol !== symbol);
-      } else {
-        const remainingInvested = pos.investedAmount - costBasis;
-        const currentVal = remainingQty * price;
-        const unPnL = currentVal - remainingInvested;
-
-        const updated = [...prev];
-        updated[idx] = {
-          ...pos,
-          quantity: remainingQty,
-          investedAmount: parseFloat(remainingInvested.toFixed(2)),
-          currentPrice: price,
-          currentValue: parseFloat(currentVal.toFixed(2)),
-          unrealizedPnL: parseFloat(unPnL.toFixed(2)),
-          unrealizedPnLPercent: parseFloat(((unPnL / remainingInvested) * 100).toFixed(2))
-        };
-        return updated;
-      }
-    });
-
     // Create Order Record with realized P&L
     const newOrder: Order = {
       id: `ord-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -302,7 +251,41 @@ export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children })
       source
     };
 
-    setOrders(prev => [newOrder, ...prev]);
+    setAccountState(prev => {
+      const idx = prev.positions.findIndex(p => p.symbol === symbol);
+      if (idx === -1) return prev;
+
+      const pos = prev.positions[idx];
+      const remainingQty = pos.quantity - quantity;
+      let nextPositions: Position[];
+
+      if (remainingQty <= 0) {
+        nextPositions = prev.positions.filter(p => p.symbol !== symbol);
+      } else {
+        const remainingInvested = Math.max(0.01, pos.investedAmount - pos.averagePrice * quantity);
+        const currentVal = remainingQty * price;
+        const unPnL = currentVal - remainingInvested;
+
+        nextPositions = [...prev.positions];
+        nextPositions[idx] = {
+          ...pos,
+          quantity: remainingQty,
+          investedAmount: parseFloat(remainingInvested.toFixed(2)),
+          currentPrice: price,
+          currentValue: parseFloat(currentVal.toFixed(2)),
+          unrealizedPnL: parseFloat(unPnL.toFixed(2)),
+          unrealizedPnLPercent: parseFloat(((unPnL / remainingInvested) * 100).toFixed(2))
+        };
+      }
+
+      return {
+        ...prev,
+        cashBalance: parseFloat((prev.cashBalance + saleAmount).toFixed(2)),
+        positions: nextPositions,
+        orders: [newOrder, ...prev.orders],
+      };
+    });
+
     soundEffects.playSellSound();
 
     if (tradeCallback) {
@@ -315,17 +298,22 @@ export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children })
     };
   };
 
-  // 3. RESET BALANCE ONLY (HISTORY PRESERVED)
+  // 3. RESET BALANCE ONLY (HISTORY PRESERVED FOR ACTIVE ACCOUNT)
   const resetBalance = () => {
-    setCashBalance(DEFAULT_INITIAL_BALANCE);
-    setPositions([]);
-    setResetCount(prev => prev + 1);
+    setAccountState(prev => ({
+      ...prev,
+      cashBalance: DEFAULT_INITIAL_BALANCE,
+      positions: [],
+      resetCount: prev.resetCount + 1,
+    }));
     soundEffects.playResetSound();
   };
 
   const clearHistory = () => {
-    setOrders([]);
-    localStorage.removeItem('ts_order_history');
+    setAccountState(prev => ({
+      ...prev,
+      orders: [],
+    }));
   };
 
   const setTradeCallback = (cb: (order: Order) => void) => {

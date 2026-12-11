@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Stock, OrderMode, OrderType } from '../../types';
 import { useTrading } from '../../context/TradingContext';
 import { useMarketData } from '../../context/MarketDataContext';
+import { useSentinel } from '../../context/SentinelContext';
 import {
   ShoppingBag,
   ArrowDownRight,
@@ -11,6 +12,7 @@ import {
   Wallet,
   RefreshCw,
   Clock,
+  Lock,
 } from 'lucide-react';
 
 interface OrderPanelProps {
@@ -20,6 +22,7 @@ interface OrderPanelProps {
 export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
   const { portfolio, positions, buyStock, sellStock, resetBalance } = useTrading();
   const { isRealMarketHours, marketStatus } = useMarketData();
+  const { coolDownActive, coolDownSecondsRemaining } = useSentinel();
   const [activeTab, setActiveTab] = useState<OrderType>('BUY');
   const [orderMode, setOrderMode] = useState<OrderMode>('MARKET');
   const [quantity, setQuantity] = useState<number>(10);
@@ -44,6 +47,16 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
   const handleExecute = (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
+
+    if (coolDownActive) {
+      const mins = Math.floor(coolDownSecondsRemaining / 60);
+      const secs = coolDownSecondsRemaining % 60;
+      setFeedback({
+        type: 'error',
+        message: `Cool-Down Lockout Active (${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')} left). Order execution is paused to prevent emotional overtrading.`,
+      });
+      return;
+    }
 
     if (quantity <= 0) {
       setFeedback({ type: 'error', message: 'Quantity must be at least 1 share' });
@@ -324,19 +337,50 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
           </div>
         )}
 
+        {coolDownActive && (
+          <div className="p-3 rounded-2xl bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Lock className="w-4 h-4 text-rose-400 shrink-0" />
+              <div className="leading-tight truncate">
+                <span className="font-bold text-white block">Cool-Down Lockout Active</span>
+                <span className="text-[10px] text-rose-300">Trades restricted until timer ends</span>
+              </div>
+            </div>
+            <span className="font-mono font-bold text-sm text-rose-300 bg-black/40 px-2.5 py-1 rounded-full shrink-0">
+              {String(Math.floor(coolDownSecondsRemaining / 60)).padStart(2, '0')}:
+              {String(coolDownSecondsRemaining % 60).padStart(2, '0')}
+            </span>
+          </div>
+        )}
+
         {/* Primary CTA Pill Button */}
         <button
           onClick={handleExecute}
-          className={`w-full py-3 rounded-full font-bold text-xs tracking-wide transition active:scale-[0.98] flex items-center justify-center gap-2 ${
+          disabled={coolDownActive}
+          className={`w-full py-3 rounded-full font-bold text-xs tracking-wide transition active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed ${
             activeTab === 'BUY'
               ? 'bg-white hover:bg-neutral-200 text-[#040606]'
               : 'bg-rose-500 hover:bg-rose-600 text-white'
           }`}
         >
-          <ShoppingBag className="w-4 h-4 stroke-[2.2]" />
-          {activeTab === 'BUY'
-            ? `PLACE BUY ORDER ${!isRealMarketHours ? '[AMO]' : ''} • ₹${totalOrderValue.toFixed(0)}`
-            : `PLACE SELL ORDER ${!isRealMarketHours ? '[AMO]' : ''} • ₹${totalOrderValue.toFixed(0)}`}
+          {coolDownActive ? (
+            <>
+              <Lock className="w-4 h-4 stroke-[2.2]" />
+              <span>
+                LOCKED ({String(Math.floor(coolDownSecondsRemaining / 60)).padStart(2, '0')}:
+                {String(coolDownSecondsRemaining % 60).padStart(2, '0')})
+              </span>
+            </>
+          ) : (
+            <>
+              <ShoppingBag className="w-4 h-4 stroke-[2.2]" />
+              <span>
+                {activeTab === 'BUY'
+                  ? `PLACE BUY ORDER ${!isRealMarketHours ? '[AMO]' : ''} • ₹${totalOrderValue.toFixed(0)}`
+                  : `PLACE SELL ORDER ${!isRealMarketHours ? '[AMO]' : ''} • ₹${totalOrderValue.toFixed(0)}`}
+              </span>
+            </>
+          )}
         </button>
 
         {portfolio.cashBalance < 500 && (

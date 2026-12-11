@@ -1,7 +1,7 @@
 import React from 'react';
 import { MainTab } from './TopBar';
-import { BarChart2, FileText, Shield, Stethoscope, Calculator, User } from 'lucide-react';
-import { useSentinel } from '../context/SentinelContext';
+import { BarChart2, History, FileText, Stethoscope, Calculator, User } from 'lucide-react';
+import { useTrading } from '../context/TradingContext';
 
 interface MobileNavProps {
   activeTab: MainTab;
@@ -9,12 +9,12 @@ interface MobileNavProps {
 }
 
 export const MobileNav: React.FC<MobileNavProps> = ({ activeTab, setActiveTab }) => {
-  const { threatLevel } = useSentinel();
+  const { positions } = useTrading();
 
   const items: { id: MainTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'TRADING', label: 'Trade', icon: BarChart2 },
+    { id: 'HISTORY', label: 'History', icon: History },
     { id: 'ANNUAL_REPORT', label: 'Reports', icon: FileText },
-    { id: 'SENTINEL', label: 'Sentinel', icon: Shield },
     { id: 'AI_CHAT_POSTMORTEM', label: 'AI Studio', icon: Stethoscope },
     { id: 'RISK_CALC', label: 'Risk', icon: Calculator },
     { id: 'PROFILE', label: 'Profile', icon: User },
@@ -37,8 +37,10 @@ export const MobileNav: React.FC<MobileNavProps> = ({ activeTab, setActiveTab })
           >
             <Icon className="w-4 h-4 mb-0.5" />
             <span className="text-[9px] leading-none">{item.label}</span>
-            {item.id === 'SENTINEL' && threatLevel === 'DANGER' && (
-              <span className="w-2 h-2 rounded-full bg-rose-500 absolute top-1 right-1.5 animate-ping" />
+            {item.id === 'HISTORY' && positions.length > 0 && (
+              <span className="min-w-[14px] h-[14px] px-1 rounded-full bg-emerald-500 text-white text-[8px] font-mono font-bold flex items-center justify-center absolute top-0.5 right-1">
+                {positions.length}
+              </span>
             )}
           </button>
         );

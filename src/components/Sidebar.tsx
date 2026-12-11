@@ -1,14 +1,14 @@
 import React from 'react';
 import { MainTab } from './TopBar';
 import { useAuth } from '../context/AuthContext';
-import { useSentinel } from '../context/SentinelContext';
+import { useTrading } from '../context/TradingContext';
 import { useTheme } from '../context/ThemeContext';
 import {
   TrendingUp,
   BarChart2,
+  History,
   Briefcase,
   FileText,
-  Shield,
   Stethoscope,
   Calculator,
   Lock,
@@ -33,41 +33,45 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setIsCollapsed,
 }) => {
   const { user, lockApp, logout } = useAuth();
-  const { threatLevel, recentTradeCount15m } = useSentinel();
+  const { positions } = useTrading();
   const { isDark, toggleTheme } = useTheme();
 
-  const navItems = [
+  const navItems: {
+    id: MainTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: string;
+  }[] = [
     {
-      id: 'TRADING' as MainTab,
+      id: 'TRADING',
       label: 'Trading Terminal',
       icon: BarChart2,
       badge: 'LIVE',
     },
     {
-      id: 'ANNUAL_REPORT' as MainTab,
+      id: 'HISTORY',
+      label: 'History & Holdings',
+      icon: History,
+      badge: positions.length > 0 ? String(positions.length) : undefined,
+    },
+    {
+      id: 'ANNUAL_REPORT',
       label: 'Annual Report AI',
       icon: FileText,
       badge: 'Audit',
     },
     {
-      id: 'SENTINEL' as MainTab,
-      label: 'Overtrading Sentinel',
-      icon: Shield,
-      badge: threatLevel === 'DANGER' ? 'ALERT' : recentTradeCount15m > 0 ? String(recentTradeCount15m) : undefined,
-      isDanger: threatLevel === 'DANGER',
-    },
-    {
-      id: 'AI_CHAT_POSTMORTEM' as MainTab,
+      id: 'AI_CHAT_POSTMORTEM',
       label: 'AI Chat & Autopsy',
       icon: Stethoscope,
     },
     {
-      id: 'RISK_CALC' as MainTab,
+      id: 'RISK_CALC',
       label: 'Risk Calculator',
       icon: Calculator,
     },
     {
-      id: 'PROFILE' as MainTab,
+      id: 'PROFILE',
       label: 'Profile & Settings',
       icon: Briefcase,
     },
@@ -133,9 +137,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     {item.badge && (
                       <span
                         className={`text-[10px] px-2 py-0.2 rounded-full font-mono font-bold ${
-                          item.isDanger
-                            ? 'bg-rose-500 text-white animate-pulse'
-                            : isActive
+                          isActive
                             ? 'bg-white/20 text-current dark:bg-black/15'
                             : 'bg-[var(--ts-pill-bg)] text-[var(--ts-text-secondary)]'
                         }`}

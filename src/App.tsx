@@ -9,7 +9,6 @@ import {
   BarChart2,
   Search,
   FileText,
-  Briefcase,
   TrendingUp,
   TrendingDown,
   Shield,
@@ -22,6 +21,7 @@ import { useSentinel } from './context/SentinelContext';
 import { useAuth } from './context/AuthContext';
 
 // Page components
+import { PortfolioOverview } from './components/Portfolio/PortfolioOverview';
 import { HoldingsTable } from './components/Portfolio/HoldingsTable';
 import { OrderHistoryTable } from './components/Portfolio/OrderHistoryTable';
 import { StockSelector } from './components/TradingTerminal/StockSelector';
@@ -31,24 +31,29 @@ import { DepthOrderBook } from './components/TradingTerminal/DepthOrderBook';
 import { CompanyForensicCard } from './components/TradingTerminal/CompanyForensicCard';
 import { MobileStockOverview } from './components/TradingTerminal/MobileStockOverview';
 import { ReportAnalyzer } from './components/AnnualReportAnalyzer/ReportAnalyzer';
-import { SentinelDashboard } from './components/OvertradingGuardian/SentinelDashboard';
 import { AIChatPostMortem } from './components/AIChatPostMortem/AIChatPostMortem';
 import { RiskCalculator } from './components/RiskCalculator/RiskCalculator';
 import { UserProfileView } from './components/Profile/UserProfileView';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<MainTab>('TRADING');
-  const [portfolioSubTab, setPortfolioSubTab] = useState<'FORENSIC' | 'HOLDINGS' | 'HISTORY'>('FORENSIC');
-  const [mobileTerminalTab, setMobileTerminalTab] = useState<'TRADE' | 'WATCHLIST' | 'FORENSIC' | 'PORTFOLIO'>('TRADE');
-  // Collapsed by default on desktop so the spacious Swiss floating header & bento layout mirrors VIDEO 1 cleanly
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(true);
+  const [historySubTab, setHistorySubTab] = useState<'ALL' | 'HOLDINGS' | 'LEDGER'>('ALL');
+  const [mobileTerminalTab, setMobileTerminalTab] = useState<'TRADE' | 'WATCHLIST' | 'FORENSIC'>('TRADE');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
 
   const { stocks, selectedStock, selectStock, tickCounter, isRealMarketHours } = useMarketData();
-  const { updateLivePrices, setTradeCallback, positions, portfolio } = useTrading();
+  const { updateLivePrices, setTradeCallback, positions, orders, portfolio } = useTrading();
   const { registerTrade, disciplineScore, recentTradeCount15m, threatLevel } = useSentinel();
   const { isLocked, isAuthModalOpen, user } = useAuth();
 
   const orderSectionRef = useRef<HTMLDivElement | null>(null);
+
+  // Reset navigation & transient views whenever active account changes (new registration / login / logout)
+  useEffect(() => {
+    setActiveTab('TRADING');
+    setHistorySubTab('ALL');
+    setMobileTerminalTab('TRADE');
+  }, [user?.id]);
 
   const companionStock =
     stocks.find(
@@ -66,7 +71,7 @@ export const App: React.FC = () => {
     updateLivePrices(priceMap);
   }, [stocks, tickCounter]);
 
-  // Connect order execution → overtrading sentinel
+  // Connect order execution → background overtrading sentinel
   useEffect(() => {
     setTradeCallback(order => {
       registerTrade(order);
@@ -96,34 +101,34 @@ export const App: React.FC = () => {
       {isAuthModalOpen && <AuthModal />}
       <CoolDownModal />
 
-      {/* Left Sidebar — desktop only */}
-      <div className="hidden lg:block">
-        <Sidebar
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          isCollapsed={sidebarCollapsed}
-          setIsCollapsed={setSidebarCollapsed}
-        />
-      </div>
+      {/* Per-account keyed workspace ensures zero UI state leakage across signups/switches */}
+      <div key={user?.id || 'unauthenticated'}>
+        {/* Left Sidebar — desktop only */}
+        <div className="hidden lg:block">
+          <Sidebar
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+            isCollapsed={sidebarCollapsed}
+            setIsCollapsed={setSidebarCollapsed}
+          />
+        </div>
 
-      {/* Main content area */}
-      <div className={`flex flex-col min-h-screen transition-all duration-300 ${sidebarWidth}`}>
-        <TopBar
-          activeTab={activeTab}
-          onNavigateTab={setActiveTab}
-          onQuickSearch={() => setMobileTerminalTab('WATCHLIST')}
-          onQuickTrade={() => {
-            setMobileTerminalTab('TRADE');
-            setTimeout(() => orderSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
-          }}
-        />
+        {/* Main content area */}
+        <div className={`flex flex-col min-h-screen transition-all duration-300 ${sidebarWidth}`}>
+          <TopBar
+            onNavigateTab={setActiveTab}
+            onQuickTrade={() => {
+              setMobileTerminalTab('TRADE');
+              setTimeout(() => orderSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+            }}
+          />
 
         {/* Page Content */}
         <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-5 py-3 sm:py-4 pb-24 lg:pb-8 space-y-4">
           {/* ── TRADING TERMINAL ── */}
           {activeTab === 'TRADING' && (
             <div className="space-y-4 ts-enter">
-              {/* Desktop Swiss Studio Header + 4-Card KPI Row (VIDEO 1 Pattern) */}
+              {/* Desktop Swiss Studio Header + 4-Card KPI Row */}
               <div className="hidden lg:block space-y-4">
                 <div className="flex items-end justify-between gap-4">
                   <div>
@@ -137,7 +142,10 @@ export const App: React.FC = () => {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <div className="ts-card rounded-full px-3.5 py-1.5 flex items-center gap-2 text-xs">
+                    <button
+                      onClick={() => setActiveTab('HISTORY')}
+                      className="ts-card rounded-full px-3.5 py-1.5 flex items-center gap-2 text-xs hover:border-[var(--ts-border-strong)] transition"
+                    >
                       <span
                         className="w-2 h-2 rounded-full"
                         style={{ backgroundColor: isRealMarketHours ? 'var(--ts-profit)' : 'var(--ts-loss)' }}
@@ -148,13 +156,12 @@ export const App: React.FC = () => {
                       <span className="text-[var(--ts-text-secondary)] font-mono">
                         • {stocks.length} Equities
                       </span>
-                    </div>
+                    </button>
                   </div>
                 </div>
 
-                {/* 4-Card KPI Strip matching VIDEO 1 (Card 1 Obsidian Hero + 3 Light/Graphite Cards) */}
+                {/* 4-Card KPI Strip */}
                 <div className="grid grid-cols-4 gap-3.5">
-                  {/* Card 1: Pitch Obsidian Hero Card (Matches "Booked this week" in VIDEO 1) */}
                   <div className="ts-hero-card rounded-[20px] p-4 flex flex-col justify-between min-h-[116px]">
                     <div className="flex items-center justify-between text-[11px] text-[var(--ts-text-on-hero-muted)]">
                       <span className="flex items-center gap-1.5 font-medium">
@@ -181,7 +188,6 @@ export const App: React.FC = () => {
                           Cash: ₹{portfolio.cashBalance.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                         </div>
                       </div>
-                      {/* Crisp Minimal Sparkline SVG matching VIDEO 1 */}
                       <svg width="64" height="26" viewBox="0 0 64 26" className="opacity-85 shrink-0">
                         <path
                           d="M2 20 L12 16 L22 22 L34 10 L46 14 L54 4 L62 8"
@@ -195,7 +201,6 @@ export const App: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Card 2: Selected Instrument Price */}
                   <div className="ts-card ts-card-hover rounded-[20px] p-4 flex flex-col justify-between min-h-[116px]">
                     <div className="flex items-center justify-between text-[11px] text-[var(--ts-text-secondary)]">
                       <span className="font-medium truncate">{selectedStock.symbol} • {selectedStock.exchange}</span>
@@ -221,10 +226,12 @@ export const App: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Card 3: Net P&L & Holdings */}
-                  <div className="ts-card ts-card-hover rounded-[20px] p-4 flex flex-col justify-between min-h-[116px]">
-                    <div className="flex items-center justify-between text-[11px] text-[var(--ts-text-secondary)]">
-                      <span className="font-medium">Total Net P&L</span>
+                  <button
+                    onClick={() => setActiveTab('HISTORY')}
+                    className="ts-card ts-card-hover rounded-[20px] p-4 flex flex-col justify-between min-h-[116px] text-left"
+                  >
+                    <div className="flex items-center justify-between text-[11px] text-[var(--ts-text-secondary)] w-full">
+                      <span className="font-medium">Total Net P&amp;L</span>
                       <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-[var(--ts-pill-bg)] text-[var(--ts-text-primary)] font-semibold">
                         {positions.length} open
                       </span>
@@ -235,13 +242,12 @@ export const App: React.FC = () => {
                     >
                       {netPnL >= 0 ? '+' : ''}₹{netPnL.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                     </div>
-                    <div className="text-[11px] text-[var(--ts-text-secondary)] font-mono flex justify-between">
+                    <div className="text-[11px] text-[var(--ts-text-secondary)] font-mono flex justify-between w-full">
                       <span>Booked: ₹{portfolio.totalRealizedPnL.toFixed(0)}</span>
-                      <span>Trades: {portfolio.totalTradesCount}</span>
+                      <span>View History →</span>
                     </div>
-                  </div>
+                  </button>
 
-                  {/* Card 4: Overtrading Sentinel Discipline */}
                   <div className="ts-card ts-card-hover rounded-[20px] p-4 flex flex-col justify-between min-h-[116px]">
                     <div className="flex items-center justify-between text-[11px] text-[var(--ts-text-secondary)]">
                       <span className="font-medium">Discipline Score</span>
@@ -268,10 +274,10 @@ export const App: React.FC = () => {
 
               {/* ═══════════ MOBILE NATIVE APP VIEW (lg:hidden) ═══════════ */}
               <div className="lg:hidden space-y-3">
-                <div className="ts-nav-dock p-1 rounded-full grid grid-cols-4 gap-1 text-center font-semibold text-xs">
+                <div className="ts-nav-dock p-1 rounded-full grid grid-cols-3 gap-1 text-center font-semibold text-xs">
                   <button
                     onClick={() => setMobileTerminalTab('TRADE')}
-                    className={`py-2 px-1 rounded-full transition-all flex items-center justify-center gap-1 ${
+                    className={`py-2 px-1 rounded-full transition-all flex items-center justify-center gap-1.5 ${
                       mobileTerminalTab === 'TRADE'
                         ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
                         : 'text-[var(--ts-text-secondary)]'
@@ -283,7 +289,7 @@ export const App: React.FC = () => {
 
                   <button
                     onClick={() => setMobileTerminalTab('WATCHLIST')}
-                    className={`py-2 px-1 rounded-full transition-all flex items-center justify-center gap-1 ${
+                    className={`py-2 px-1 rounded-full transition-all flex items-center justify-center gap-1.5 ${
                       mobileTerminalTab === 'WATCHLIST'
                         ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
                         : 'text-[var(--ts-text-secondary)]'
@@ -295,7 +301,7 @@ export const App: React.FC = () => {
 
                   <button
                     onClick={() => setMobileTerminalTab('FORENSIC')}
-                    className={`py-2 px-1 rounded-full transition-all flex items-center justify-center gap-1 ${
+                    className={`py-2 px-1 rounded-full transition-all flex items-center justify-center gap-1.5 ${
                       mobileTerminalTab === 'FORENSIC'
                         ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
                         : 'text-[var(--ts-text-secondary)]'
@@ -303,18 +309,6 @@ export const App: React.FC = () => {
                   >
                     <FileText className="w-3.5 h-3.5" />
                     <span className="text-[11px]">Audit</span>
-                  </button>
-
-                  <button
-                    onClick={() => setMobileTerminalTab('PORTFOLIO')}
-                    className={`py-2 px-1 rounded-full transition-all flex items-center justify-center gap-1 ${
-                      mobileTerminalTab === 'PORTFOLIO'
-                        ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
-                        : 'text-[var(--ts-text-secondary)]'
-                    }`}
-                  >
-                    <Briefcase className="w-3.5 h-3.5" />
-                    <span className="text-[11px]">Holdings</span>
                   </button>
                 </div>
 
@@ -347,40 +341,11 @@ export const App: React.FC = () => {
                     <CompanyForensicCard stock={selectedStock} />
                   </div>
                 )}
-
-                {mobileTerminalTab === 'PORTFOLIO' && (
-                  <div className="space-y-3 ts-enter">
-                    <div className="ts-nav-dock p-1 rounded-full flex gap-1">
-                      <button
-                        onClick={() => setPortfolioSubTab('HOLDINGS')}
-                        className={`flex-1 py-1.5 rounded-full text-xs font-semibold transition text-center ${
-                          portfolioSubTab === 'HOLDINGS'
-                            ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
-                            : 'text-[var(--ts-text-secondary)]'
-                        }`}
-                      >
-                        Active Holdings ({positions.length})
-                      </button>
-                      <button
-                        onClick={() => setPortfolioSubTab('HISTORY')}
-                        className={`flex-1 py-1.5 rounded-full text-xs font-semibold transition text-center ${
-                          portfolioSubTab === 'HISTORY'
-                            ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
-                            : 'text-[var(--ts-text-secondary)]'
-                        }`}
-                      >
-                        Trade Book / Ledger
-                      </button>
-                    </div>
-                    {portfolioSubTab === 'HOLDINGS' ? <HoldingsTable /> : <OrderHistoryTable />}
-                  </div>
-                )}
               </div>
 
               {/* ═══════════ DESKTOP INSTITUTIONAL 3-COLUMN VIEW (hidden lg:block) ═══════════ */}
-              <div className="hidden lg:block space-y-4">
+              <div className="hidden lg:block">
                 <div className="grid grid-cols-12 gap-3.5">
-                  {/* Left: Watchlist */}
                   <div className="col-span-3 h-[600px]">
                     <StockSelector
                       stocks={stocks}
@@ -389,70 +354,76 @@ export const App: React.FC = () => {
                     />
                   </div>
 
-                  {/* Center: Live Chart */}
                   <div className="col-span-6 h-[600px]">
                     <LiveChart stock={selectedStock} />
                   </div>
 
-                  {/* Right: Order Panel (Obsidian Hero) + Depth Book */}
                   <div ref={orderSectionRef} className="col-span-3 space-y-3.5">
                     <OrderPanel stock={selectedStock} />
                     <DepthOrderBook stock={selectedStock} />
                   </div>
                 </div>
+              </div>
+            </div>
+          )}
 
-                {/* Desktop Subtabs */}
-                <div className="space-y-3 pt-1">
-                  <div className="ts-nav-dock p-1 rounded-full w-fit flex gap-1">
-                    <button
-                      onClick={() => setPortfolioSubTab('FORENSIC')}
-                      className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
-                        portfolioSubTab === 'FORENSIC'
-                          ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
-                          : 'text-[var(--ts-text-secondary)] hover:text-[var(--ts-text-primary)]'
-                      }`}
-                    >
-                      Company Audit ({selectedStock.symbol})
-                    </button>
-                    <button
-                      onClick={() => setPortfolioSubTab('HOLDINGS')}
-                      className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
-                        portfolioSubTab === 'HOLDINGS'
-                          ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
-                          : 'text-[var(--ts-text-secondary)] hover:text-[var(--ts-text-primary)]'
-                      }`}
-                    >
-                      Active Holdings ({positions.length})
-                    </button>
-                    <button
-                      onClick={() => setPortfolioSubTab('HISTORY')}
-                      className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
-                        portfolioSubTab === 'HISTORY'
-                          ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
-                          : 'text-[var(--ts-text-secondary)] hover:text-[var(--ts-text-primary)]'
-                      }`}
-                    >
-                      Trade Book / Ledger
-                    </button>
-                  </div>
+          {/* ── HISTORY TAB (Active Holdings + Trade Book / Ledger) ── */}
+          {activeTab === 'HISTORY' && (
+            <div className="space-y-4 ts-enter">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl sm:text-3xl font-extrabold text-[var(--ts-text-primary)] tracking-tight">
+                    Portfolio &amp; History
+                  </h1>
+                  <p className="text-xs text-[var(--ts-text-secondary)] mt-0.5">
+                    Manage Active Holdings ({positions.length}) and inspect your complete Trade Book / Ledger ({orders.length} orders).
+                  </p>
+                </div>
 
-                  {portfolioSubTab === 'FORENSIC' && <CompanyForensicCard stock={selectedStock} />}
-                  {portfolioSubTab === 'HOLDINGS' && <HoldingsTable />}
-                  {portfolioSubTab === 'HISTORY' && <OrderHistoryTable />}
+                <div className="ts-nav-dock p-1 rounded-full flex gap-1 w-full sm:w-fit">
+                  <button
+                    onClick={() => setHistorySubTab('ALL')}
+                    className={`flex-1 sm:flex-initial px-4 py-1.5 rounded-full text-xs font-semibold transition ${
+                      historySubTab === 'ALL'
+                        ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
+                        : 'text-[var(--ts-text-secondary)] hover:text-[var(--ts-text-primary)]'
+                    }`}
+                  >
+                    All
+                  </button>
+                  <button
+                    onClick={() => setHistorySubTab('HOLDINGS')}
+                    className={`flex-1 sm:flex-initial px-4 py-1.5 rounded-full text-xs font-semibold transition ${
+                      historySubTab === 'HOLDINGS'
+                        ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
+                        : 'text-[var(--ts-text-secondary)] hover:text-[var(--ts-text-primary)]'
+                    }`}
+                  >
+                    Active Holdings ({positions.length})
+                  </button>
+                  <button
+                    onClick={() => setHistorySubTab('LEDGER')}
+                    className={`flex-1 sm:flex-initial px-4 py-1.5 rounded-full text-xs font-semibold transition ${
+                      historySubTab === 'LEDGER'
+                        ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
+                        : 'text-[var(--ts-text-secondary)] hover:text-[var(--ts-text-primary)]'
+                    }`}
+                  >
+                    Trade Book / Ledger
+                  </button>
                 </div>
               </div>
+
+              <PortfolioOverview />
+
+              {(historySubTab === 'ALL' || historySubTab === 'HOLDINGS') && <HoldingsTable />}
+              {(historySubTab === 'ALL' || historySubTab === 'LEDGER') && <OrderHistoryTable />}
             </div>
           )}
 
           {activeTab === 'ANNUAL_REPORT' && (
             <div className="ts-enter">
               <ReportAnalyzer />
-            </div>
-          )}
-
-          {activeTab === 'SENTINEL' && (
-            <div className="ts-enter">
-              <SentinelDashboard />
             </div>
           )}
 
@@ -476,8 +447,9 @@ export const App: React.FC = () => {
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation */}
-      <MobileNav activeTab={activeTab} setActiveTab={setActiveTab} />
+        {/* Mobile Bottom Navigation */}
+        <MobileNav activeTab={activeTab} setActiveTab={setActiveTab} />
+      </div>
     </div>
   );
 };

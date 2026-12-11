@@ -6,13 +6,16 @@ import { FileText, Upload, Sparkles, CheckCircle2, AlertTriangle, Globe, BarChar
 import { searchAllIndianStocks, fetchStockAsEntity, YahooSearchResultItem } from '../../services/yfinanceService';
 
 export const ReportAnalyzer: React.FC = () => {
-  const { stocks, addOrSelectDynamicStock } = useMarketData();
-  const [selectedStockKey, setSelectedStockKey] = useState<string>('TATAMOTORS');
+  const { stocks, selectedStock, addOrSelectDynamicStock } = useMarketData();
+  const [selectedStockKey, setSelectedStockKey] = useState<string>(
+    () => selectedStock?.symbol?.toUpperCase() || 'TATAMOTORS'
+  );
   const [currentLanguage, setCurrentLanguage] = useState<Language>('en'); // Default English
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [customAnalysis, setCustomAnalysis] = useState<AnnualReportAnalysis | null>(null);
   const [pastedText, setPastedText] = useState<string>('');
   const [fileName, setFileName] = useState<string>('');
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [mobileTab, setMobileTab] = useState<'REPORT' | 'SELECT' | 'UPLOAD'>('REPORT');
 
@@ -73,49 +76,118 @@ export const ReportAnalyzer: React.FC = () => {
     return stocks.filter(s => s.symbol.toLowerCase().includes(q) || s.name.toLowerCase().includes(q) || s.sector.toLowerCase().includes(q));
   }, [searchQuery, stocks]);
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const extractDocumentText = async (file: File): Promise<string> => {
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+
+    if (ext === 'csv') {
+      const rawCsv = await file.text();
+      const lines = rawCsv
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(Boolean);
+      if (lines.length <= 1) return rawCsv;
+      const headers = lines[0].split(',').map(h => h.replace(/^"|"$/g, '').trim());
+      return lines
+        .slice(1, 160)
+        .map(row => {
+          const cols = row.split(',').map(c => c.replace(/^"|"$/g, '').trim());
+          return headers.map((h, i) => `${h || `Col${i + 1}`}: ${cols[i] || ''}`).join(' | ');
+        })
+        .join('\n');
+    }
+
+    if (ext === 'pdf') {
+      const buffer = await file.arrayBuffer();
+      const latin = new TextDecoder('latin1').decode(buffer);
+      // Extract PDF text string literals (...) while ignoring binary streams
+      const extractedChunks: string[] = [];
+      const literalRegex = /\(([^()\\]{3,160}|(?:\\.|[^()\\]){3,160})\)\s*(?:Tj|TJ|')/g;
+      let match: RegExpExecArray | null;
+      while ((match = literalRegex.exec(latin)) !== null && extractedChunks.length < 4000) {
+        const cleaned = match[1]
+          .replace(/\\([()\\])/g, '$1')
+          .replace(/\\[nrt]/g, ' ')
+          .replace(/[^\x20-\x7E]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (cleaned.length >= 2 && /[A-Za-z0-9₹%]/.test(cleaned)) {
+          extractedChunks.push(cleaned);
+        }
+      }
+
+      if (extractedChunks.length >= 8) {
+        return extractedChunks.join(' ');
+      }
+
+      // Fallback for compressed/unstructured PDFs: salvage readable ASCII sequences
+      const asciiRuns = latin.match(/[A-Za-z0-9₹$.,:%()\-/& ]{6,}/g) || [];
+      const readableRuns = asciiRuns
+        .map(r => r.trim())
+        .filter(r => /[A-Za-z]{3,}/.test(r) && !/^(obj|endobj|stream|endstream|xref|trailer|FlateDecode)$/i.test(r));
+      return readableRuns.slice(0, 1200).join('\n') || file.name;
+    }
+
+    // Plain text / Markdown / Doc
+    const raw = await file.text();
+    const printable = raw.replace(/[^\x09\x0A\x0D\x20-\x7E\u0900-\u0D7F]/g, ' ').replace(/\s{3,}/g, ' ');
+    return printable.trim() || file.name;
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     setFileName(file.name);
+    setUploadError(null);
     setIsAnalyzing(true);
 
-    const reader = new FileReader();
-    reader.onload = event => {
-      const text = (event.target?.result as string) || file.name;
-      setTimeout(() => {
-        const result = parseCustomAnnualReport(text, file.name);
-        setCustomAnalysis(result);
+    try {
+      const extracted = await extractDocumentText(file);
+      if (!extracted || extracted.trim().length < 4) {
+        setUploadError('Could not extract readable text from this file. Try a text-based PDF, CSV, or paste excerpts.');
         setIsAnalyzing(false);
-        setMobileTab('REPORT');
-      }, 700);
-    };
-    reader.readAsText(file);
+        return;
+      }
+      const result = parseCustomAnnualReport(extracted, file.name);
+      setCustomAnalysis(result);
+      setMobileTab('REPORT');
+    } catch {
+      setUploadError('Failed to read file. Please verify the document format or paste report text directly.');
+    } finally {
+      setIsAnalyzing(false);
+    }
   };
 
   const handlePasteAnalyze = () => {
     if (!pastedText.trim()) return;
+    setUploadError(null);
+    setFileName('Pasted Annual Report Excerpt');
     setIsAnalyzing(true);
     setTimeout(() => {
       const result = parseCustomAnnualReport(pastedText, 'Pasted Annual Report Excerpt');
       setCustomAnalysis(result);
       setIsAnalyzing(false);
       setMobileTab('REPORT');
-    }, 700);
+    }, 250);
   };
 
   const handleSelectLocalCompany = (symbol: string) => {
     setCustomAnalysis(null);
+    setFileName('');
+    setUploadError(null);
     setSelectedStockKey(symbol.toUpperCase());
     setMobileTab('REPORT');
   };
 
   const handleSelectOnlineCompany = async (item: YahooSearchResultItem) => {
     setIsFetchingStock(item.symbol);
+    setUploadError(null);
     try {
       const stockEntity = await fetchStockAsEntity(item);
       addOrSelectDynamicStock(stockEntity);
       setCustomAnalysis(null);
+      setFileName('');
       setSelectedStockKey(stockEntity.symbol.toUpperCase());
       setSearchQuery('');
       setOnlineResults([]);
@@ -312,7 +384,11 @@ export const ReportAnalyzer: React.FC = () => {
               </div>
               {customAnalysis && (
                 <button
-                  onClick={() => setCustomAnalysis(null)}
+                  onClick={() => {
+                    setCustomAnalysis(null);
+                    setFileName('');
+                    setUploadError(null);
+                  }}
                   className="text-[11px] font-semibold text-[var(--ts-text-primary)] hover:underline flex items-center gap-1"
                 >
                   <RefreshCw className="w-3 h-3" /> Back to Live Reports
@@ -320,18 +396,24 @@ export const ReportAnalyzer: React.FC = () => {
               )}
             </div>
 
+            {uploadError && (
+              <div className="text-[11px] font-medium px-3 py-2 rounded-xl border border-[var(--ts-loss)]/30 bg-[var(--ts-loss-soft)] text-[var(--ts-loss)]">
+                {uploadError}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 h-[calc(100%-2.25rem)]">
               <label className="border-2 border-dashed border-[var(--ts-border-strong)] hover:border-[var(--ts-text-primary)] rounded-2xl p-5 flex flex-col items-center justify-center cursor-pointer transition bg-[var(--ts-bg-surface-muted)] group">
                 <FileText className="w-7 h-7 text-[var(--ts-text-secondary)] group-hover:text-[var(--ts-text-primary)] transition mb-2" />
                 <span className="text-xs font-bold text-[var(--ts-text-primary)] text-center">
-                  {fileName ? fileName : 'Upload PDF / Text Report'}
+                  {fileName ? fileName : 'Upload PDF / CSV / Text Report'}
                 </span>
                 <span className="text-[10px] text-[var(--ts-text-secondary)] mt-1 text-center">
                   Instant extraction of Revenue, ROE, Debt &amp; Risk Scores
                 </span>
                 <input
                   type="file"
-                  accept=".pdf,.txt,.doc,.docx"
+                  accept=".pdf,.txt,.csv,.md,.doc,.docx"
                   onChange={handleFileUpload}
                   className="hidden"
                 />
@@ -380,6 +462,8 @@ export const ReportAnalyzer: React.FC = () => {
               <button
                 onClick={() => {
                   setCustomAnalysis(null);
+                  setFileName('');
+                  setUploadError(null);
                   setMobileTab('REPORT');
                 }}
                 className="text-[11px] font-semibold text-[var(--ts-text-primary)] hover:underline flex items-center gap-1"
@@ -389,18 +473,24 @@ export const ReportAnalyzer: React.FC = () => {
             )}
           </div>
 
+          {uploadError && (
+            <div className="text-[11px] font-medium px-3 py-2 rounded-xl border border-[var(--ts-loss)]/30 bg-[var(--ts-loss-soft)] text-[var(--ts-loss)]">
+              {uploadError}
+            </div>
+          )}
+
           <div className="space-y-3">
             <label className="border-2 border-dashed border-[var(--ts-border-strong)] rounded-2xl p-4 flex flex-col items-center justify-center cursor-pointer transition bg-[var(--ts-bg-surface-muted)]">
               <FileText className="w-7 h-7 text-[var(--ts-text-secondary)] mb-2" />
               <span className="text-xs font-bold text-[var(--ts-text-primary)]">
-                {fileName ? fileName : 'Upload PDF / Text Report'}
+                {fileName ? fileName : 'Upload PDF / CSV / Text Report'}
               </span>
               <span className="text-[10px] text-[var(--ts-text-secondary)] mt-0.5 text-center">
                 Instant AI extraction of Revenue, ROE &amp; Risk
               </span>
               <input
                 type="file"
-                accept=".pdf,.txt,.doc,.docx"
+                accept=".pdf,.txt,.csv,.md,.doc,.docx"
                 onChange={handleFileUpload}
                 className="hidden"
               />
@@ -451,6 +541,11 @@ export const ReportAnalyzer: React.FC = () => {
                   <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-[var(--ts-pill-bg)] text-[var(--ts-text-secondary)]">
                     {activeAnalysis.symbol}
                   </span>
+                  {customAnalysis && (
+                    <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--ts-profit-soft)] text-[var(--ts-profit)] border border-[var(--ts-profit)]/20">
+                      Parsed Document{fileName ? `: ${fileName}` : ''}
+                    </span>
+                  )}
                 </div>
                 <div className="text-xs text-[var(--ts-text-secondary)] font-mono mt-0.5">
                   {activeAnalysis.fiscalYear} • {activeAnalysis.sector}
