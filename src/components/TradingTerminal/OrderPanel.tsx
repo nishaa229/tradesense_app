@@ -1,18 +1,25 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Stock, OrderMode, OrderType } from '../../types';
 import { useTrading } from '../../context/TradingContext';
 import { useMarketData } from '../../context/MarketDataContext';
 import { useSentinel } from '../../context/SentinelContext';
 import {
+  evaluatePreTradeRisk,
+  getSavedRiskPercent,
+  savePreferredRiskPercent,
+} from '../../utils/riskGuardrail';
+import {
   ShoppingBag,
   ArrowDownRight,
   ArrowUpRight,
   ShieldAlert,
+  ShieldCheck,
   CheckCircle2,
   Wallet,
   RefreshCw,
   Clock,
   Lock,
+  Sparkles,
 } from 'lucide-react';
 
 interface OrderPanelProps {
@@ -22,7 +29,7 @@ interface OrderPanelProps {
 export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
   const { portfolio, positions, buyStock, sellStock, resetBalance } = useTrading();
   const { isRealMarketHours, marketStatus } = useMarketData();
-  const { coolDownActive, coolDownSecondsRemaining } = useSentinel();
+  const { coolDownActive, coolDownSecondsRemaining, threatLevel, saveOrderBracket } = useSentinel();
   const [activeTab, setActiveTab] = useState<OrderType>('BUY');
   const [orderMode, setOrderMode] = useState<OrderMode>('MARKET');
   const [quantity, setQuantity] = useState<number>(10);
@@ -30,6 +37,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
   const [enableStopLoss, setEnableStopLoss] = useState<boolean>(true);
   const [stopLoss, setStopLoss] = useState<string>((stock.currentPrice * 0.98).toFixed(1));
   const [targetPrice, setTargetPrice] = useState<string>((stock.currentPrice * 1.05).toFixed(1));
+  const [riskPercent, setRiskPercent] = useState<number>(() => getSavedRiskPercent());
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   React.useEffect(() => {
@@ -42,7 +50,56 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
 
   const executionPrice = orderMode === 'MARKET' ? stock.currentPrice : limitPrice;
   const totalOrderValue = quantity * executionPrice;
-  const maxBuyQuantity = Math.floor(portfolio.cashBalance / stock.currentPrice);
+  const maxBuyQuantity = Math.floor(portfolio.cashBalance / Math.max(0.01, executionPrice));
+  const accountEquity = Math.max(1000, portfolio.cashBalance + portfolio.totalCurrentValue);
+
+  const guardrail = useMemo(
+    () =>
+      evaluatePreTradeRisk({
+        side: activeTab,
+        symbol: stock.symbol,
+        quantity,
+        entryPrice: executionPrice,
+        stopLossPrice: parseFloat(stopLoss) || null,
+        targetPrice: parseFloat(targetPrice) || null,
+        enableStopLoss,
+        accountEquity,
+        availableCash: portfolio.cashBalance,
+        existingPositionValue: currentHolding ? currentHolding.currentValue : 0,
+        heldQuantity,
+        riskPercent,
+        coolDownActive,
+        threatLevel,
+      }),
+    [
+      activeTab,
+      stock.symbol,
+      quantity,
+      executionPrice,
+      stopLoss,
+      targetPrice,
+      enableStopLoss,
+      accountEquity,
+      portfolio.cashBalance,
+      currentHolding,
+      heldQuantity,
+      riskPercent,
+      coolDownActive,
+      threatLevel,
+    ]
+  );
+
+  const handleSelectRiskPct = (pct: number) => {
+    setRiskPercent(pct);
+    savePreferredRiskPercent(pct);
+  };
+
+  const handleApplyAutoSize = () => {
+    if (guardrail.suggestedQuantity > 0) {
+      setQuantity(guardrail.suggestedQuantity);
+      setFeedback(null);
+    }
+  };
 
   const handleExecute = (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,6 +115,14 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
       return;
     }
 
+    if (guardrail.status === 'BLOCK') {
+      setFeedback({
+        type: 'error',
+        message: `Risk Guardrail Blocked: ${guardrail.blockReasons[0]}`,
+      });
+      return;
+    }
+
     if (quantity <= 0) {
       setFeedback({ type: 'error', message: 'Quantity must be at least 1 share' });
       return;
@@ -66,6 +131,15 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
     if (activeTab === 'BUY') {
       const res = buyStock(stock.symbol, stock.name, quantity, executionPrice, orderMode);
       if (res.success) {
+        if (enableStopLoss) {
+          saveOrderBracket({
+            symbol: stock.symbol,
+            entryPrice: executionPrice,
+            stopLoss: parseFloat(stopLoss) || 0,
+            targetPrice: parseFloat(targetPrice) || 0,
+            updatedAt: Date.now(),
+          });
+        }
         setFeedback({
           type: 'success',
           message: !isRealMarketHours
@@ -164,20 +238,32 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
           </div>
         </div>
 
-        {/* Quantity Input */}
+        {/* Quantity Input + Auto-Sizer */}
         <div>
-          <div className="flex justify-between items-center mb-1.5 text-xs">
+          <div className="flex justify-between items-center mb-1.5 text-xs gap-2">
             <span className="text-neutral-300 font-semibold">Quantity (Shares)</span>
-            {activeTab === 'SELL' && (
-              <span className="text-neutral-400 font-mono text-[11px]">
-                Holding: <strong className="text-white">{heldQuantity}</strong>
-              </span>
-            )}
-            {activeTab === 'BUY' && (
-              <span className="text-neutral-400 font-mono text-[11px]">
-                Max: <strong className="text-emerald-400">{maxBuyQuantity}</strong>
-              </span>
-            )}
+            <div className="flex items-center gap-2 font-mono text-[11px]">
+              {guardrail.suggestedQuantity > 0 && (
+                <button
+                  type="button"
+                  onClick={handleApplyAutoSize}
+                  className="px-2 py-0.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold flex items-center gap-1 transition"
+                  title={`Auto-size to ${riskPercent}% risk budget (₹${guardrail.maxRiskBudget.toFixed(0)})`}
+                >
+                  <Sparkles className="w-2.5 h-2.5" />
+                  Auto-Size ({guardrail.suggestedQuantity})
+                </button>
+              )}
+              {activeTab === 'SELL' ? (
+                <span className="text-neutral-400">
+                  Holding: <strong className="text-white">{heldQuantity}</strong>
+                </span>
+              ) : (
+                <span className="text-neutral-400">
+                  Max: <strong className="text-emerald-400">{maxBuyQuantity}</strong>
+                </span>
+              )}
+            </div>
           </div>
           <input
             type="number"
@@ -290,6 +376,86 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
           )}
         </div>
 
+        {/* Pre-Trade Risk Guardrail & Exposure Monitor */}
+        <div
+          className={`p-3 rounded-2xl border text-[11px] space-y-2 ${
+            guardrail.status === 'PASS'
+              ? 'bg-emerald-950/35 border-emerald-500/30'
+              : 'bg-rose-950/45 border-rose-500/35'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 font-bold text-white">
+              {guardrail.status === 'PASS' ? (
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+              )}
+              <span>Pre-Trade Guardrail</span>
+            </div>
+            <span
+              className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold ${
+                guardrail.status === 'PASS'
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                  : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+              }`}
+            >
+              {guardrail.status}
+            </span>
+          </div>
+
+          {/* Risk Budget Selector + Live Metrics */}
+          <div className="flex items-center justify-between gap-1 text-[10px] font-mono">
+            <span className="text-neutral-400">Risk Cap:</span>
+            <div className="flex items-center gap-1">
+              {[0.5, 1, 2, 3].map(pct => (
+                <button
+                  key={pct}
+                  type="button"
+                  onClick={() => handleSelectRiskPct(pct)}
+                  className={`px-2 py-0.5 rounded-full transition ${
+                    riskPercent === pct
+                      ? 'bg-white text-[#040606] font-bold'
+                      : 'bg-white/[0.08] text-neutral-300 hover:bg-white/[0.16]'
+                  }`}
+                >
+                  {pct}%
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px] pt-1 border-t border-white/10">
+            <div>
+              <span className="text-neutral-400 block">Trade Risk</span>
+              <span className="text-white font-bold">
+                ₹{guardrail.tradeRiskAmount.toFixed(0)} ({guardrail.tradeRiskPercent}%)
+              </span>
+            </div>
+            <div>
+              <span className="text-neutral-400 block">R:R Ratio</span>
+              <span className="text-white font-bold">
+                {guardrail.riskRewardRatio !== null ? `1:${guardrail.riskRewardRatio}` : '--'}
+              </span>
+            </div>
+            <div className="text-right">
+              <span className="text-neutral-400 block">Exposure</span>
+              <span className="text-white font-bold">{guardrail.postTradeExposurePercent}%</span>
+            </div>
+          </div>
+
+          {guardrail.blockReasons.length > 0 && (
+            <div className="text-[10px] text-rose-300 leading-snug pt-0.5">
+              • {guardrail.blockReasons[0]}
+            </div>
+          )}
+          {guardrail.blockReasons.length === 0 && guardrail.warnings.length > 0 && (
+            <div className="text-[10px] text-amber-300 leading-snug pt-0.5">
+              • {guardrail.warnings[0]}
+            </div>
+          )}
+        </div>
+
         {/* Calculation Breakdown */}
         <div className="p-3 bg-[#111414] rounded-2xl border border-white/10 text-xs space-y-1.5 font-mono">
           <div className="flex justify-between text-neutral-400">
@@ -356,7 +522,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
         {/* Primary CTA Pill Button */}
         <button
           onClick={handleExecute}
-          disabled={coolDownActive}
+          disabled={coolDownActive || guardrail.status === 'BLOCK'}
           className={`w-full py-3 rounded-full font-bold text-xs tracking-wide transition active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed ${
             activeTab === 'BUY'
               ? 'bg-white hover:bg-neutral-200 text-[#040606]'
@@ -370,6 +536,11 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
                 LOCKED ({String(Math.floor(coolDownSecondsRemaining / 60)).padStart(2, '0')}:
                 {String(coolDownSecondsRemaining % 60).padStart(2, '0')})
               </span>
+            </>
+          ) : guardrail.status === 'BLOCK' ? (
+            <>
+              <ShieldAlert className="w-4 h-4 stroke-[2.2]" />
+              <span>GUARDRAIL BLOCKED</span>
             </>
           ) : (
             <>

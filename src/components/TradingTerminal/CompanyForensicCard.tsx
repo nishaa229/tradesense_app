@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Stock, Language, AnnualReportAnalysis } from '../../types';
 import { generateLiveForensicAnnualReport } from '../../data/sampleReports';
+import { CatalystFeedSection } from '../AnnualReportAnalyzer/CatalystFeedSection';
 import { FileText } from 'lucide-react';
 
 interface CompanyForensicCardProps {
@@ -168,6 +169,9 @@ export const CompanyForensicCard: React.FC<CompanyForensicCardProps> = ({ stock 
           </ul>
         </div>
       </div>
+
+      {/* Feature 4: Live News Catalysts & Earnings Warning */}
+      <CatalystFeedSection stock={stock} companyName={report.companyName} />
     </div>
   );
 };

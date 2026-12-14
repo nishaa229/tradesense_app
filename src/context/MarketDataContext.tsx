@@ -1,8 +1,26 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef } from 'react';
 import { Stock, Candle } from '../types';
 import { INITIAL_STOCKS, INDICES } from '../data/mockStocks';
-import { fetchLiveQuote, fetchLiveIndices } from '../services/yfinanceService';
+import { fetchLiveQuote, fetchLiveIndices, fetchStockAsEntity } from '../services/yfinanceService';
 import { getIndianMarketStatus, IndianMarketStatus } from '../utils/indianMarketCalendar';
+import { useAuth } from './AuthContext';
+import { apiFetchWatchlist, apiSaveWatchlist } from '../services/tradingApi';
+
+const INITIAL_SYMBOLS_SET = new Set(INITIAL_STOCKS.map(s => s.symbol.toUpperCase()));
+const getWatchlistStorageKey = (accountId: string) => `ts_acct_${accountId}_watchlist`;
+
+function loadLocalWatchlist(accountId: string | null): string[] {
+  if (!accountId) return [];
+  try {
+    const raw = localStorage.getItem(getWatchlistStorageKey(accountId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(new Set(parsed.map((s: unknown) => String(s).trim().toUpperCase()).filter(Boolean)));
+  } catch {
+    return [];
+  }
+}
 
 interface MarketDataContextType {
   stocks: Stock[];
@@ -21,12 +39,109 @@ interface MarketDataContextType {
 const MarketDataContext = createContext<MarketDataContextType | undefined>(undefined);
 
 export const MarketDataProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
+  const activeAccountId = user?.id || null;
+
   const [stocks, setStocks] = useState<Stock[]>(INITIAL_STOCKS);
+  const [customWatchlist, setCustomWatchlist] = useState<string[]>(() => loadLocalWatchlist(activeAccountId));
   const [selectedSymbol, setSelectedSymbol] = useState<string>('TATAMOTORS');
   const [isMarketLive, setIsMarketLive] = useState<boolean>(true);
   const [tickCounter, setTickCounter] = useState<number>(0);
   const [indices, setIndices] = useState(INDICES);
   const [marketStatus, setMarketStatus] = useState<IndianMarketStatus>(getIndianMarketStatus);
+
+  const hydratedWatchlistRef = useRef<string | null>(null);
+  const watchlistMutatedRef = useRef<boolean>(false);
+
+  // Swap and hydrate custom watchlist whenever active account changes (isolated per account)
+  useEffect(() => {
+    const localSymbols = loadLocalWatchlist(activeAccountId);
+    hydratedWatchlistRef.current = null;
+    watchlistMutatedRef.current = false;
+    setStocks(INITIAL_STOCKS);
+    setCustomWatchlist(localSymbols);
+    setSelectedSymbol(prev => (INITIAL_SYMBOLS_SET.has(prev.toUpperCase()) ? prev : 'TATAMOTORS'));
+
+    if (!activeAccountId) return;
+
+    let cancelled = false;
+
+    const loadMissingEntities = async (symbols: string[]) => {
+      const customOnly = symbols.filter(sym => !INITIAL_SYMBOLS_SET.has(sym.toUpperCase()));
+      for (const sym of customOnly) {
+        if (cancelled) return;
+        try {
+          const entity = await fetchStockAsEntity({
+            symbol: sym,
+            name: sym,
+            exchange: 'NSE',
+            type: 'EQUITY',
+            rawSymbol: `${sym}.NS`,
+          });
+          if (cancelled) return;
+          setStocks(prev => {
+            if (prev.some(s => s.symbol.toUpperCase() === sym.toUpperCase())) return prev;
+            return [entity, ...prev];
+          });
+        } catch {
+          // Non-blocking fallback
+        }
+      }
+    };
+
+    (async () => {
+      try {
+        const res = await apiFetchWatchlist(activeAccountId);
+        if (cancelled) return;
+        const remoteSymbols = res.ok && Array.isArray(res.watchlist)
+          ? Array.from(new Set(res.watchlist.map(s => String(s).trim().toUpperCase()).filter(Boolean)))
+          : null;
+
+        if (remoteSymbols && !watchlistMutatedRef.current) {
+          if (remoteSymbols.length > 0 || localSymbols.length === 0) {
+            setCustomWatchlist(remoteSymbols);
+            localStorage.setItem(getWatchlistStorageKey(activeAccountId), JSON.stringify(remoteSymbols));
+            void loadMissingEntities(remoteSymbols);
+          } else {
+            // Hydrate server from offline watchlist cache
+            watchlistMutatedRef.current = true;
+            void loadMissingEntities(localSymbols);
+          }
+        } else if (localSymbols.length > 0) {
+          void loadMissingEntities(localSymbols);
+        }
+      } finally {
+        if (!cancelled) {
+          hydratedWatchlistRef.current = activeAccountId;
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeAccountId]);
+
+  // Persist custom watchlist locally and auto-sync to MongoDB (400ms debounce)
+  useEffect(() => {
+    if (!activeAccountId) return;
+    localStorage.setItem(getWatchlistStorageKey(activeAccountId), JSON.stringify(customWatchlist));
+
+    if (hydratedWatchlistRef.current !== activeAccountId || !watchlistMutatedRef.current) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      if (!watchlistMutatedRef.current) return;
+      void apiSaveWatchlist(activeAccountId, customWatchlist).then((res) => {
+        if (res.ok) {
+          watchlistMutatedRef.current = false;
+        }
+      });
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [activeAccountId, customWatchlist]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -40,8 +155,9 @@ export const MarketDataProvider: React.FC<{ children: ReactNode }> = ({ children
   }, []);
 
   const addOrSelectDynamicStock = useCallback((newStock: Stock) => {
+    const normalizedSymbol = newStock.symbol.trim().toUpperCase();
     setStocks(prev => {
-      const idx = prev.findIndex(s => s.symbol.toUpperCase() === newStock.symbol.toUpperCase());
+      const idx = prev.findIndex(s => s.symbol.toUpperCase() === normalizedSymbol);
       if (idx >= 0) {
         const copy = [...prev];
         copy[idx] = { ...copy[idx], ...newStock };
@@ -49,6 +165,10 @@ export const MarketDataProvider: React.FC<{ children: ReactNode }> = ({ children
       }
       return [newStock, ...prev];
     });
+    if (!INITIAL_SYMBOLS_SET.has(normalizedSymbol)) {
+      watchlistMutatedRef.current = true;
+      setCustomWatchlist(prev => (prev.includes(normalizedSymbol) ? prev : [...prev, normalizedSymbol]));
+    }
     setSelectedSymbol(newStock.symbol);
   }, []);
 

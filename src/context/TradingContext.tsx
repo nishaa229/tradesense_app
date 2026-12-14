@@ -1,7 +1,14 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { Position, Order, UserPortfolio, OrderMode } from '../types';
 import { soundEffects } from '../utils/audioAlerts';
 import { useAuth } from './AuthContext';
+import {
+  apiClearOrders,
+  apiExecuteTrade,
+  apiFetchTradingAccount,
+  apiResetBalance,
+  apiSyncTradingAccount,
+} from '../services/tradingApi';
 
 interface TradingContextType {
   portfolio: UserPortfolio;
@@ -77,10 +84,94 @@ export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children })
     loadTradingStateForAccount(activeAccountId)
   );
   const [tradeCallback, setTradeCallbackState] = useState<((order: Order) => void) | undefined>();
+  const mutatedAccountRef = useRef<{ accountId: string | null; dirty: boolean }>({
+    accountId: activeAccountId,
+    dirty: false,
+  });
+  const hydratedAccountRef = useRef<string | null>(null);
+  const mutationVersionRef = useRef<number>(0);
+  const syncedVersionRef = useRef<number>(0);
 
-  // Swap immediately to isolated state whenever active account changes (register/login/logout/switch)
+  // Swap immediately to isolated state whenever active account changes, then hydrate from MongoDB API
   useEffect(() => {
-    setAccountState(loadTradingStateForAccount(activeAccountId));
+    const localSnapshot = loadTradingStateForAccount(activeAccountId);
+    mutatedAccountRef.current = { accountId: activeAccountId, dirty: false };
+    hydratedAccountRef.current = null;
+    mutationVersionRef.current = 0;
+    syncedVersionRef.current = 0;
+    setAccountState(localSnapshot);
+
+    if (!activeAccountId) return;
+
+    let cancelled = false;
+    const currentUserMeta = user
+      ? { name: user.name, email: user.email, isGuest: user.isGuest }
+      : undefined;
+
+    (async () => {
+      try {
+        const res = await apiFetchTradingAccount(activeAccountId);
+        if (cancelled || !res.ok || !res.account) return;
+        if (mutatedAccountRef.current.accountId !== activeAccountId || mutatedAccountRef.current.dirty) {
+          return;
+        }
+
+        const remote = res.account;
+        const remoteHasData =
+          remote.cashBalance !== DEFAULT_INITIAL_BALANCE ||
+          (remote.positions && remote.positions.length > 0) ||
+          (remote.orders && remote.orders.length > 0) ||
+          (remote.resetCount || 0) > 0;
+        const localHasData =
+          localSnapshot.cashBalance !== DEFAULT_INITIAL_BALANCE ||
+          localSnapshot.positions.length > 0 ||
+          localSnapshot.orders.length > 0 ||
+          localSnapshot.resetCount > 0;
+
+        if (remoteHasData || !localHasData) {
+          setAccountState({
+            accountId: activeAccountId,
+            cashBalance: remote.cashBalance,
+            positions: Array.isArray(remote.positions) ? remote.positions : [],
+            orders: Array.isArray(remote.orders) ? remote.orders : [],
+            resetCount: typeof remote.resetCount === 'number' ? remote.resetCount : 0,
+          });
+
+          // Attach latest userMeta on fresh account creation in MongoDB
+          if (!remote.userMeta?.email && currentUserMeta) {
+            void apiSyncTradingAccount(activeAccountId, {
+              cashBalance: remote.cashBalance,
+              positions: remote.positions || [],
+              orders: remote.orders || [],
+              resetCount: remote.resetCount || 0,
+              userMeta: currentUserMeta,
+            });
+          }
+        } else {
+          // Hydrate MongoDB from offline local state if user traded while server was disconnected
+          const offlineVer = ++mutationVersionRef.current;
+          void apiSyncTradingAccount(activeAccountId, {
+            cashBalance: localSnapshot.cashBalance,
+            positions: localSnapshot.positions,
+            orders: localSnapshot.orders,
+            resetCount: localSnapshot.resetCount,
+            userMeta: currentUserMeta,
+          }).then((syncRes) => {
+            if (syncRes.ok) {
+              syncedVersionRef.current = Math.max(syncedVersionRef.current, offlineVer);
+            }
+          });
+        }
+      } finally {
+        if (!cancelled) {
+          hydratedAccountRef.current = activeAccountId;
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [activeAccountId]);
 
   // Persist strictly to this state's owning account key so previous user state never leaks
@@ -93,10 +184,45 @@ export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children })
     );
   }, [accountState]);
 
+  // Real-time auto-persistence to MongoDB Atlas (400ms debounce avoids API spam on rapid updates)
+  useEffect(() => {
+    if (!activeAccountId) return;
+    if (accountState.accountId !== activeAccountId) return;
+    if (hydratedAccountRef.current !== activeAccountId) return;
+    if (mutationVersionRef.current <= syncedVersionRef.current) return;
+
+    const timer = setTimeout(() => {
+      if (mutationVersionRef.current <= syncedVersionRef.current) return;
+      const syncVer = mutationVersionRef.current;
+      void apiSyncTradingAccount(activeAccountId, {
+        cashBalance: accountState.cashBalance,
+        positions: accountState.positions,
+        orders: accountState.orders,
+        resetCount: accountState.resetCount,
+        userMeta: user ? { name: user.name, email: user.email, isGuest: user.isGuest } : undefined,
+      }).then((res) => {
+        if (res.ok) {
+          syncedVersionRef.current = Math.max(syncedVersionRef.current, syncVer);
+        }
+      });
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [
+    activeAccountId,
+    accountState.accountId,
+    accountState.cashBalance,
+    accountState.positions,
+    accountState.orders,
+    accountState.resetCount,
+    user,
+  ]);
+
   const { cashBalance, positions, orders, resetCount } = accountState;
 
   // Update current values and unrealized P&L when prices move
   const updateLivePrices = (priceMap: Record<string, number>) => {
+    mutatedAccountRef.current = { accountId: activeAccountId, dirty: true };
     setAccountState(prev => {
       let changed = false;
       const updatedPositions = prev.positions.map(pos => {
@@ -156,6 +282,8 @@ export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children })
       source
     };
 
+    mutatedAccountRef.current = { accountId: activeAccountId, dirty: true };
+    const buyVer = ++mutationVersionRef.current;
     setAccountState(prev => {
       const nextCash = parseFloat(Math.max(0, prev.cashBalance - totalCost).toFixed(2));
       const existingIndex = prev.positions.findIndex(p => p.symbol === symbol);
@@ -205,6 +333,25 @@ export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children })
 
     soundEffects.playBuySound();
 
+    if (activeAccountId) {
+      void apiExecuteTrade(activeAccountId, {
+        orderId: newOrder.id,
+        symbol,
+        stockName,
+        type: 'BUY',
+        mode,
+        quantity,
+        price,
+        timestamp: newOrder.timestamp,
+        source,
+        userMeta: user ? { name: user.name, email: user.email, isGuest: user.isGuest } : undefined,
+      }).then((res) => {
+        if (res.ok) {
+          syncedVersionRef.current = Math.max(syncedVersionRef.current, buyVer);
+        }
+      });
+    }
+
     if (tradeCallback) {
       tradeCallback(newOrder);
     }
@@ -251,6 +398,8 @@ export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children })
       source
     };
 
+    mutatedAccountRef.current = { accountId: activeAccountId, dirty: true };
+    const sellVer = ++mutationVersionRef.current;
     setAccountState(prev => {
       const idx = prev.positions.findIndex(p => p.symbol === symbol);
       if (idx === -1) return prev;
@@ -288,6 +437,25 @@ export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children })
 
     soundEffects.playSellSound();
 
+    if (activeAccountId) {
+      void apiExecuteTrade(activeAccountId, {
+        orderId: newOrder.id,
+        symbol,
+        stockName: existing.stockName,
+        type: 'SELL',
+        mode,
+        quantity,
+        price,
+        timestamp: newOrder.timestamp,
+        source,
+        userMeta: user ? { name: user.name, email: user.email, isGuest: user.isGuest } : undefined,
+      }).then((res) => {
+        if (res.ok) {
+          syncedVersionRef.current = Math.max(syncedVersionRef.current, sellVer);
+        }
+      });
+    }
+
     if (tradeCallback) {
       tradeCallback(newOrder);
     }
@@ -300,6 +468,8 @@ export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   // 3. RESET BALANCE ONLY (HISTORY PRESERVED FOR ACTIVE ACCOUNT)
   const resetBalance = () => {
+    mutatedAccountRef.current = { accountId: activeAccountId, dirty: true };
+    const resetVer = ++mutationVersionRef.current;
     setAccountState(prev => ({
       ...prev,
       cashBalance: DEFAULT_INITIAL_BALANCE,
@@ -307,13 +477,29 @@ export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children })
       resetCount: prev.resetCount + 1,
     }));
     soundEffects.playResetSound();
+    if (activeAccountId) {
+      void apiResetBalance(activeAccountId).then((res) => {
+        if (res.ok) {
+          syncedVersionRef.current = Math.max(syncedVersionRef.current, resetVer);
+        }
+      });
+    }
   };
 
   const clearHistory = () => {
+    mutatedAccountRef.current = { accountId: activeAccountId, dirty: true };
+    const clearVer = ++mutationVersionRef.current;
     setAccountState(prev => ({
       ...prev,
       orders: [],
     }));
+    if (activeAccountId) {
+      void apiClearOrders(activeAccountId).then((res) => {
+        if (res.ok) {
+          syncedVersionRef.current = Math.max(syncedVersionRef.current, clearVer);
+        }
+      });
+    }
   };
 
   const setTradeCallback = (cb: (order: Order) => void) => {

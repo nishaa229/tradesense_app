@@ -23,6 +23,9 @@ import {
   Activity,
   CheckCheck,
   Trash2,
+  Clock,
+  Target,
+  X,
 } from 'lucide-react';
 
 export type MainTab =
@@ -42,7 +45,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onNavigateTab,
   onQuickTrade,
 }) => {
-  const { indices, isRealMarketHours, marketStatusText, marketStatus } = useMarketData();
+  const { indices, selectedStock, isRealMarketHours, marketStatusText, marketStatus } = useMarketData();
   const {
     threatLevel,
     recentTradeCount15m,
@@ -57,6 +60,11 @@ export const TopBar: React.FC<TopBarProps> = ({
     clearAlertHistory,
     guardianEnabled,
     toggleGuardian,
+    alertPrefs,
+    priceTargets,
+    addPriceTarget,
+    removePriceTarget,
+    flatByCloseStatus,
   } = useSentinel();
   const { portfolio, resetBalance } = useTrading();
   const { user, lockApp, logout, toggleNotifications } = useAuth();
@@ -65,6 +73,16 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [dropdownOpen, setDropdownOpen] = useState<boolean>(false);
   const [notifOpen, setNotifOpen] = useState<boolean>(false);
   const [soundOn, setSoundOn] = useState<boolean>(soundEffects.isEnabled());
+  const [targetInput, setTargetInput] = useState<string>('');
+  const [targetDir, setTargetDir] = useState<'ABOVE' | 'BELOW'>('ABOVE');
+
+  const handleAddWatchTarget = (e: React.FormEvent) => {
+    e.preventDefault();
+    const num = parseFloat(targetInput);
+    if (!Number.isFinite(num) || num <= 0) return;
+    addPriceTarget(selectedStock.symbol, num, targetDir);
+    setTargetInput('');
+  };
 
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const notifRef = useRef<HTMLDivElement | null>(null);
@@ -343,11 +361,119 @@ export const TopBar: React.FC<TopBarProps> = ({
                     )}
                   </div>
 
+                  {/* Flat-by-Close Square-Off Status Banner */}
+                  <div
+                    className="p-2.5 rounded-2xl border text-[11px] flex items-center justify-between gap-2"
+                    style={
+                      flatByCloseStatus.isWindowActive && flatByCloseStatus.openPositionsCount > 0
+                        ? {
+                            backgroundColor: 'rgba(217, 119, 6, 0.14)',
+                            borderColor: 'rgba(217, 119, 6, 0.35)',
+                            color: '#D97706',
+                          }
+                        : {
+                            backgroundColor: 'var(--ts-bg-surface-muted)',
+                            borderColor: 'var(--ts-border-subtle)',
+                            color: 'var(--ts-text-secondary)',
+                          }
+                    }
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      <div className="truncate">
+                        <span className="font-bold text-[var(--ts-text-primary)]">
+                          Flat-by-Close ({flatByCloseStatus.cutoffLabel})
+                        </span>
+                        <span className="block text-[10px] font-mono">
+                          {alertPrefs.flatByCloseEnabled
+                            ? flatByCloseStatus.isMarketOpen
+                              ? flatByCloseStatus.isWindowActive
+                                ? `Square-off active • ${flatByCloseStatus.minutesToClose}m to close`
+                                : `NSE Open • Cutoff in ${flatByCloseStatus.minutesToCutoff}m`
+                              : `Market Closed (${flatByCloseStatus.currentIST})`
+                            : 'Square-off alerts paused in Profile'}
+                        </span>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[var(--ts-pill-bg)] text-[var(--ts-text-primary)] shrink-0">
+                      {flatByCloseStatus.openPositionsCount} Open
+                    </span>
+                  </div>
+
+                  {/* Quick Smart Price Target Alert Creator */}
+                  <div className="p-2.5 rounded-2xl bg-[var(--ts-bg-surface-muted)] border border-[var(--ts-border-subtle)] space-y-2">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="font-bold text-[var(--ts-text-primary)] flex items-center gap-1">
+                        <Target className="w-3 h-3" />
+                        Price Alert: {selectedStock.symbol} (₹{selectedStock.currentPrice.toFixed(1)})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotifOpen(false);
+                          onNavigateTab('PROFILE');
+                        }}
+                        className="text-[var(--ts-text-secondary)] hover:underline font-semibold"
+                      >
+                        Settings
+                      </button>
+                    </div>
+                    <form onSubmit={handleAddWatchTarget} className="flex items-center gap-1.5">
+                      <select
+                        value={targetDir}
+                        onChange={e => setTargetDir(e.target.value as 'ABOVE' | 'BELOW')}
+                        className="ts-input rounded-xl px-2 py-1 text-[10px] font-mono font-bold"
+                      >
+                        <option value="ABOVE">&ge; Above</option>
+                        <option value="BELOW">&le; Below</option>
+                      </select>
+                      <input
+                        type="number"
+                        step="0.05"
+                        placeholder={(selectedStock.currentPrice * (targetDir === 'ABOVE' ? 1.02 : 0.98)).toFixed(1)}
+                        value={targetInput}
+                        onChange={e => setTargetInput(e.target.value)}
+                        className="flex-1 min-w-0 ts-input rounded-xl px-2.5 py-1 text-[11px] font-mono"
+                      />
+                      <button
+                        type="submit"
+                        className="px-2.5 py-1 rounded-full ts-btn-primary text-[10px] font-bold shrink-0"
+                      >
+                        + Watch
+                      </button>
+                    </form>
+                    {priceTargets.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {priceTargets.slice(0, 4).map(pt => (
+                          <span
+                            key={pt.id}
+                            className="inline-flex items-center gap-1 text-[9px] font-mono font-bold px-2 py-0.5 rounded-full border"
+                            style={{
+                              backgroundColor: pt.triggered ? 'var(--ts-profit-bg)' : 'var(--ts-pill-bg)',
+                              borderColor: pt.triggered ? 'var(--ts-profit-border)' : 'var(--ts-border-subtle)',
+                              color: pt.triggered ? 'var(--ts-profit)' : 'var(--ts-text-primary)',
+                            }}
+                          >
+                            {pt.symbol} {pt.direction === 'ABOVE' ? '≥' : '≤'} ₹{pt.targetPrice}
+                            <button
+                              type="button"
+                              onClick={() => removePriceTarget(pt.id)}
+                              className="opacity-70 hover:opacity-100"
+                              title="Remove watch"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
                   {/* Alert History List */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="font-bold text-[var(--ts-text-secondary)] uppercase tracking-wider">
-                        Recent Alerts ({alertHistory.length})
+                        Notifications ({alertHistory.length})
                       </span>
                       {alertHistory.length > 0 && (
                         <div className="flex items-center gap-2">
@@ -374,39 +500,46 @@ export const TopBar: React.FC<TopBarProps> = ({
                     <div className="max-h-52 overflow-y-auto space-y-1.5 pr-0.5">
                       {alertHistory.length === 0 ? (
                         <div className="py-5 px-3 rounded-2xl bg-[var(--ts-bg-surface-muted)] text-center text-xs text-[var(--ts-text-secondary)]">
-                          No overtrading alerts triggered. Keep trading with patience.
+                          No price, square-off, or overtrading alerts triggered yet.
                         </div>
                       ) : (
-                        alertHistory.map(alert => (
-                          <div
-                            key={alert.id}
-                            className="p-2.5 rounded-2xl border text-[11px] space-y-1"
-                            style={{
-                              backgroundColor: 'var(--ts-loss-bg)',
-                              borderColor: 'var(--ts-loss-border)',
-                            }}
-                          >
-                            <div className="flex items-start gap-2">
-                              <AlertTriangle
-                                className="w-3.5 h-3.5 shrink-0 mt-0.5"
-                                style={{ color: 'var(--ts-loss)' }}
-                              />
-                              <div className="text-[var(--ts-text-primary)] leading-snug">{alert.message}</div>
+                        alertHistory.map(alert => {
+                          const isInfo = alert.level === 'INFO';
+                          const isWarn = alert.level === 'WARNING';
+                          const cardStyle = isInfo
+                            ? { backgroundColor: 'var(--ts-profit-bg)', borderColor: 'var(--ts-profit-border)' }
+                            : isWarn
+                            ? { backgroundColor: 'rgba(217, 119, 6, 0.12)', borderColor: 'rgba(217, 119, 6, 0.35)' }
+                            : { backgroundColor: 'var(--ts-loss-bg)', borderColor: 'var(--ts-loss-border)' };
+                          const iconColor = isInfo ? 'var(--ts-profit)' : isWarn ? '#D97706' : 'var(--ts-loss)';
+                          return (
+                            <div
+                              key={alert.id}
+                              className="p-2.5 rounded-2xl border text-[11px] space-y-1"
+                              style={cardStyle}
+                            >
+                              <div className="flex items-start gap-2">
+                                <AlertTriangle
+                                  className="w-3.5 h-3.5 shrink-0 mt-0.5"
+                                  style={{ color: iconColor }}
+                                />
+                                <div className="text-[var(--ts-text-primary)] leading-snug">{alert.message}</div>
+                              </div>
+                              <div className="flex items-center justify-between text-[10px] font-mono text-[var(--ts-text-secondary)] pl-5">
+                                <span>
+                                  {new Date(alert.timestamp).toLocaleTimeString([], {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}{' '}
+                                  • {alert.category || alert.brokerApp || 'TradeSense'}
+                                </span>
+                                <span className="font-bold" style={{ color: iconColor }}>
+                                  {alert.level}
+                                </span>
+                              </div>
                             </div>
-                            <div className="flex items-center justify-between text-[10px] font-mono text-[var(--ts-text-secondary)] pl-5">
-                              <span>
-                                {new Date(alert.timestamp).toLocaleTimeString([], {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}{' '}
-                                • {alert.brokerApp || 'TradeSense'}
-                              </span>
-                              <span className="font-bold" style={{ color: 'var(--ts-loss)' }}>
-                                {alert.tradeCount15m} trades
-                              </span>
-                            </div>
-                          </div>
-                        ))
+                          );
+                        })
                       )}
                     </div>
                   </div>

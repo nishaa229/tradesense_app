@@ -107,6 +107,7 @@ export interface OvertradingAlert {
   tradeCount15m: number;
   message: string;
   brokerApp?: string;
+  category?: 'OVERTRADING' | 'ENTRY_TIMER' | 'PRICE_TARGET' | 'BRACKET' | 'FLAT_BY_CLOSE' | 'SYSTEM';
   acknowledged: boolean;
 }
 
@@ -153,8 +154,57 @@ export interface UserProfile {
   email: string;
   phone?: string;
   isGuest: boolean;
+  emailVerified?: boolean;
   joinedAt: number;
   avatar?: string;
   notificationsEnabled?: boolean;
+}
+
+export interface AlertPreferences {
+  priceAlertsEnabled: boolean;
+  flatByCloseEnabled: boolean;
+  squareOffMinutesBeforeClose: 15 | 10 | 5;
+}
+
+export interface PriceTargetAlert {
+  id: string;
+  symbol: string;
+  targetPrice: number;
+  direction: 'ABOVE' | 'BELOW';
+  triggered: boolean;
+  createdAt: number;
+}
+
+export interface OrderBracket {
+  symbol: string;
+  entryPrice: number;
+  stopLoss: number;
+  targetPrice: number;
+  updatedAt: number;
+}
+
+export type CatalystCategory = 'EARNINGS' | 'DEAL' | 'REGULATORY' | 'GUIDANCE';
+
+export interface CatalystItem {
+  id: string;
+  symbol: string;
+  title: string;
+  summary: string;
+  category: CatalystCategory;
+  impact: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL';
+  publishedAt: number;
+  source: string;
+  isLiveFeed: boolean;
+  url?: string;
+}
+
+export interface EarningsWarning {
+  symbol: string;
+  nextEarningsTimestamp: number;
+  nextEarningsDateLabel: string;
+  daysRemaining: number;
+  isConfirmedDate: boolean;
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  warningMessage: string;
 }
 

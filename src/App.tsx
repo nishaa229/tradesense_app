@@ -5,6 +5,7 @@ import { MobileNav } from './components/MobileNav';
 import { LockScreen } from './components/Auth/LockScreen';
 import { AuthModal } from './components/Auth/AuthModal';
 import { CoolDownModal } from './components/OvertradingGuardian/CoolDownModal';
+import { SplashScreen } from './components/SplashScreen';
 import {
   BarChart2,
   Search,
@@ -96,9 +97,13 @@ export const App: React.FC = () => {
 
   return (
     <div className="relative min-h-screen bg-[var(--ts-bg-canvas)] text-[var(--ts-text-primary)] font-sans overflow-x-hidden transition-colors duration-200">
-      {/* Lock Screen & Modals */}
-      {isLocked && <LockScreen />}
-      {isAuthModalOpen && <AuthModal />}
+      <SplashScreen />
+      {/* Persistent opaque auth backdrop prevents any flash when switching between Unlock, Sign In, and Create Account */}
+      {(isLocked || isAuthModalOpen) && (
+        <div className="fixed inset-0 bg-[var(--ts-bg-canvas)] z-50 flex items-center justify-center p-4 overflow-y-auto">
+          {isLocked && user ? <LockScreen /> : <AuthModal />}
+        </div>
+      )}
       <CoolDownModal />
 
       {/* Per-account keyed workspace ensures zero UI state leakage across signups/switches */}

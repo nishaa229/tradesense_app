@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { AnnualReportAnalysis, Language, Stock } from '../../types';
 import { generateLiveForensicAnnualReport, parseCustomAnnualReport } from '../../data/sampleReports';
 import { useMarketData } from '../../context/MarketDataContext';
+import { CatalystFeedSection } from './CatalystFeedSection';
 import { FileText, Upload, Sparkles, CheckCircle2, AlertTriangle, Globe, BarChart2, ShieldCheck, ArrowRight, Search, Building, Loader2, RefreshCw } from 'lucide-react';
 import { searchAllIndianStocks, fetchStockAsEntity, YahooSearchResultItem } from '../../services/yfinanceService';
 
@@ -52,6 +53,29 @@ export const ReportAnalyzer: React.FC = () => {
 
   // Active matched stock from live context
   const matchedStock = stocks.find(s => s.symbol.toUpperCase() === selectedStockKey.toUpperCase());
+
+  // Dynamic stock entity passed to Feature 4 News Catalyst & Earnings Warning feed
+  const catalystTargetStock: Stock = useMemo(() => {
+    if (matchedStock) return matchedStock;
+    return {
+      symbol: selectedStockKey,
+      name: `${selectedStockKey} Ltd`,
+      exchange: 'NSE',
+      sector: 'NSE / BSE Equity',
+      currentPrice: 500,
+      previousClose: 500,
+      dayHigh: 505,
+      dayLow: 495,
+      volume: 1000000,
+      change: 0,
+      changePercent: 0,
+      marketCap: 'NSE Equity',
+      peRatio: 24,
+      week52High: 620,
+      week52Low: 410,
+      candles: [],
+    };
+  }, [matchedStock, selectedStockKey]);
 
   // Generate dynamic live report based on real market price and metrics
   const activeAnalysis: AnnualReportAnalysis = useMemo(() => {
@@ -687,6 +711,9 @@ export const ReportAnalyzer: React.FC = () => {
               </ul>
             </div>
           </div>
+
+          {/* Feature 4: Dynamic News Catalyst & Earnings Warning */}
+          <CatalystFeedSection stock={catalystTargetStock} companyName={activeAnalysis.companyName} />
         </div>
       </div>
     </div>

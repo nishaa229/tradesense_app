@@ -1,8 +1,29 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { createAuthMiddleware } from './backend/server.mjs';
+
+function tradeSenseAuthPlugin(): Plugin {
+  const authMiddleware = createAuthMiddleware();
+  return {
+    name: 'tradesense-auth-api',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const handled = await authMiddleware(req, res, next);
+        if (!handled) {
+          // next() already invoked when route did not match /api/auth/
+        }
+      });
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        await authMiddleware(req, res, next);
+      });
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tradeSenseAuthPlugin()],
   server: {
     port: 3000,
     open: false,

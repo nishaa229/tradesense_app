@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useTrading } from '../../context/TradingContext';
 import { useMarketData } from '../../context/MarketDataContext';
+import { getSavedRiskPercent, savePreferredRiskPercent } from '../../utils/riskGuardrail';
 import { Calculator, ShieldCheck, AlertTriangle, ArrowRight, Building2, TrendingUp, Compass, Search, ChevronDown, Check } from 'lucide-react';
 
 export const RiskCalculator: React.FC = () => {
@@ -15,7 +16,7 @@ export const RiskCalculator: React.FC = () => {
   const [entryPrice, setEntryPrice] = useState<number>(selectedStock ? selectedStock.currentPrice : 812.50);
   const [stopLossPrice, setStopLossPrice] = useState<number>(selectedStock ? parseFloat((selectedStock.currentPrice * 0.98).toFixed(2)) : 796.25);
   const [targetPrice, setTargetPrice] = useState<number>(selectedStock ? parseFloat((selectedStock.currentPrice * 1.05).toFixed(2)) : 853.10);
-  const [riskPercent, setRiskPercent] = useState<number>(2); // 2% of portfolio
+  const [riskPercent, setRiskPercent] = useState<number>(() => getSavedRiskPercent()); // Synced with OrderPanel Guardrail
   const [customQuantity, setCustomQuantity] = useState<number | null>(null); // Dynamic user-entered position size
 
   // Close search dropdown on click outside
@@ -245,9 +246,14 @@ export const RiskCalculator: React.FC = () => {
             </label>
             <select
               value={riskPercent}
-              onChange={e => setRiskPercent(parseFloat(e.target.value))}
+              onChange={e => {
+                const nextPct = parseFloat(e.target.value);
+                setRiskPercent(nextPct);
+                savePreferredRiskPercent(nextPct);
+              }}
               className="w-full ts-input rounded-2xl p-2.5 text-xs font-mono font-semibold cursor-pointer"
             >
+              <option value={0.5}>0.5% (Ultra Safe)</option>
               <option value={1}>1% (Conservative)</option>
               <option value={2}>2% (Standard Pro)</option>
               <option value={3}>3% (Aggressive)</option>

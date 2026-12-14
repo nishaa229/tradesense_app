@@ -246,3 +246,122 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Launch Splash Screen Keyframes */
+@keyframes tsSplashBadgeIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.62);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes tsSplashRingPulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  25% {
+    opacity: 0.28;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.48);
+  }
+}
+
+@keyframes tsSplashDrawLine {
+  0% {
+    stroke-dashoffset: 36;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes tsSplashDrawHead {
+  0% {
+    stroke-dashoffset: 16;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes tsSplashTextUp {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tsSplashFadeOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.ts-splash-overlay {
+  animation: tsSplashFadeOut 0.5s cubic-bezier(0.22, 1, 0.36, 1) 1.8s forwards;
+}
+
+.ts-splash-badge {
+  animation: tsSplashBadgeIn 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0s both;
+}
+
+.ts-splash-ring {
+  animation: tsSplashRingPulse 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+
+.ts-splash-arrow-line {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  animation: tsSplashDrawLine 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+}
+
+.ts-splash-arrow-head {
+  stroke-dasharray: 16;
+  stroke-dashoffset: 16;
+  animation: tsSplashDrawHead 0.35s cubic-bezier(0.22, 1, 0.36, 1) 0.48s forwards;
+}
+
+.ts-splash-title {
+  animation: tsSplashTextUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.58s both;
+}
+
+.ts-splash-subtitle {
+  animation: tsSplashTextUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.72s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ts-splash-badge,
+  .ts-splash-ring,
+  .ts-splash-title,
+  .ts-splash-subtitle {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .ts-splash-arrow-line,
+  .ts-splash-arrow-head {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+  .ts-splash-overlay {
+    animation: tsSplashFadeOut 0.25s ease-out 0.6s forwards;
+  }
+}

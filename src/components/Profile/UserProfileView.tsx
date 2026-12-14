@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTrading } from '../../context/TradingContext';
+import { useSentinel } from '../../context/SentinelContext';
 import {
   User,
   Wallet,
   Bell,
+  Clock,
+  Target,
   HelpCircle,
   LogOut,
   RefreshCcw,
@@ -23,6 +26,7 @@ import {
 export const UserProfileView: React.FC = () => {
   const { user, logout, toggleNotifications } = useAuth();
   const { portfolio, resetBalance } = useTrading();
+  const { alertPrefs, updateAlertPrefs, flatByCloseStatus } = useSentinel();
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
   const [helpTopic, setHelpTopic] = useState<string | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState<boolean>(false);
@@ -253,6 +257,81 @@ export const UserProfileView: React.FC = () => {
                 />
                 <div className="w-11 h-6 bg-[var(--ts-track-bg)] rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
               </label>
+            </div>
+
+            {/* Feature 3: Smart Price & Bracket Alerts Toggle */}
+            <div className="py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-full bg-[var(--ts-pill-bg)] text-[var(--ts-text-primary)]">
+                  <Target className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-[var(--ts-text-primary)]">
+                    Smart Price &amp; Bracket Alerts
+                  </div>
+                  <div className="text-xs text-[var(--ts-text-secondary)]">
+                    Notify automatically on SL/Target proximity, ±3.5% intraday swings, &amp; watched price targets.
+                  </div>
+                </div>
+              </div>
+
+              <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  checked={alertPrefs.priceAlertsEnabled}
+                  onChange={() =>
+                    updateAlertPrefs({ priceAlertsEnabled: !alertPrefs.priceAlertsEnabled })
+                  }
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-[var(--ts-track-bg)] rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+              </label>
+            </div>
+
+            {/* Feature 3: Flat-by-Close Intraday Square-Off Alert + Cutoff Timing */}
+            <div className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-full bg-[var(--ts-pill-bg)] text-[var(--ts-text-primary)]">
+                  <Clock className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-[var(--ts-text-primary)]">
+                    &quot;Flat-by-Close&quot; Square-Off Alert
+                  </div>
+                  <div className="text-xs text-[var(--ts-text-secondary)]">
+                    Warn before NSE 03:30 PM close when open positions remain ({flatByCloseStatus.currentIST}).
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5 self-end sm:self-center shrink-0">
+                <select
+                  value={alertPrefs.squareOffMinutesBeforeClose}
+                  onChange={e =>
+                    updateAlertPrefs({
+                      squareOffMinutesBeforeClose: Number(e.target.value) as 15 | 10 | 5,
+                    })
+                  }
+                  disabled={!alertPrefs.flatByCloseEnabled}
+                  className="ts-input rounded-full px-3 py-1.5 text-xs font-mono font-semibold disabled:opacity-45"
+                >
+                  <option value={15}>03:15 PM IST (15m)</option>
+                  <option value={10}>03:20 PM IST (10m)</option>
+                  <option value={5}>03:25 PM IST (5m)</option>
+                </select>
+
+                <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={alertPrefs.flatByCloseEnabled}
+                    onChange={() =>
+                      updateAlertPrefs({ flatByCloseEnabled: !alertPrefs.flatByCloseEnabled })
+                    }
+                    className="sr-only peer"
+                  />
+                  <div className="w-11 h-6 bg-[var(--ts-track-bg)] rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                </label>
+              </div>
             </div>
 
             <div className="py-3 flex items-center justify-between gap-3">

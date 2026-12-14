@@ -1,0 +1,193 @@
+{
+  "otpSecret": "0d54bb387042fbfa49ff4f98f4319563a834b2ab131acbb9d5231087dbee49ac",
+  "users": [
+    {
+      "id": "usr-default",
+      "name": "Nisha Parmar",
+      "email": "nisha@tradesense.pro",
+      "phone": "9876543210",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1797058667299,
+      "notificationsEnabled": true,
+      "passwordHash": "261774450b006779e80e9b74abd25472:6da22929e718fce69e7e4e7d447869998db4a05303fe9d6744aa1e369e70db39e71772a45203f6f60b2513816de7164e8e9ea949961c3a709ae0d6f458f0cc59"
+    },
+    {
+      "id": "usr-demo",
+      "name": "Trader Alex",
+      "email": "trader@tradesense.com",
+      "phone": "9123456780",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1796972267299,
+      "notificationsEnabled": true,
+      "passwordHash": "20a3b6a9661cf82f5fc98e7824ea6e6b:9d10b18504aa0d8a1f53220f947669fcb34c26d88e4991862f293659a30afbada100bc92cca9d37c5936a506ccb9172a51dac6754513e40c016ba528e62c9733"
+    },
+    {
+      "id": "usr-1794511947308",
+      "name": "jitubhai",
+      "email": "jitubhai@gmail.com",
+      "phone": "9725850368",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1794511947308,
+      "notificationsEnabled": true,
+      "passwordHash": "1035766355afe8ff060535a05262ae49:243d3f59f8f09e316ff2fc92639547afa18e8cf08573aeb8eac1815967f8ebf62ae1dbf7beb13555b53166bae6b08e46750693f85f9bc2b3040201661d4d1837"
+    },
+    {
+      "id": "usr-1795255154832",
+      "name": "tulsi parmar",
+      "email": "tulsiparmar286@gmail.com",
+      "phone": "9426707268",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1795255154832,
+      "notificationsEnabled": true,
+      "passwordHash": "26f2c337009da2acaf940db2654da5cf:ae4f5e9b6e4266a50289fd34fe6d91cdfa20efc1927dd223b795a43f187a36511fc383300fb6e6280086b56637d6a13fbd1af1edbcc5e9307ce25a89023aca0e"
+    },
+    {
+      "id": "usr-1796923542338-467",
+      "name": "vishubha",
+      "email": "vihubha@gmaillll.com",
+      "phone": "7458968215",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1796923542338,
+      "notificationsEnabled": true,
+      "passwordHash": "ffc0944903939dc9204b2af07c39920e:5d505e6627299f98556137acaaf258842a4391a42047359ec3aac83d859d718730ac018d794c198ab79fc2b74280a10e6370347fe3d6276862990d4532745bcc"
+    },
+    {
+      "id": "usr-1796927018790-100",
+      "name": "vraj",
+      "email": "vrajparmar@gmaillll.com",
+      "phone": "8585858585",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1796927018790,
+      "notificationsEnabled": true,
+      "passwordHash": "fd77544c155d039cb7f061cc25c6efe1:563d0ed26d1d2db0b7687a8289acdf7a092a095e63a0773807d50f33442f74ccf9ca7bb3626f8b4a2e972fb76bb63048ca1e3e1075154552636aedd84a81c3cd"
+    },
+    {
+      "id": "usr-1796927328036-851",
+      "name": "rekha",
+      "email": "rekhaparmar@gmailll.com",
+      "phone": "7878459565",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1796927328036,
+      "notificationsEnabled": true,
+      "passwordHash": "33feb3cb44dc7930797d98e6c22d1413:970b6958a9fd1702cddfae399d76cfd4675528ad468460e90b312ba60b7af970263d3f1a1f36bc90e02568c743233f1c09a7a6b8803facad37e77654811ed3ca"
+    },
+    {
+      "id": "usr-1797145166923-706",
+      "name": "sanjana",
+      "email": "sanju123@gmail.com",
+      "phone": "7862076264",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1797145166923,
+      "notificationsEnabled": true,
+      "passwordHash": "46bbe70b32bd7086c81dd8ed8b1ee7d4:9616955742e385b382b8c0ec0093db57136c98e7fb02fbfbbc82855271208f05886b37dbbff5515514ab8209d97cee26d966408f07adef5021098aa8e5869826"
+    },
+    {
+      "id": "usr-1797147059216-941",
+      "name": "knao",
+      "email": "vraj12@gmail.com",
+      "phone": "7046784609",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1797147059216,
+      "notificationsEnabled": true,
+      "passwordHash": "c49f7e0ccebe6f7aa2a7ee1e6e2d9104:9b226418f17002dac5a718dee780903a6ffd1ce9707f7c3c3db2bd7c5716679d178d2036de16e62d47090398c809917303c40a8b9b155d56fbc75b59a0302c51"
+    },
+    {
+      "id": "usr-1797148603321-417",
+      "name": "prachi",
+      "email": "prachi123@gmail.com",
+      "phone": "9725458503",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1797148603321,
+      "notificationsEnabled": true,
+      "passwordHash": "cc375d9cfbcb3a7fe21f87ff4d2cdf27:a5d4b3a739e5015dafb76a810017a3b5354ed38f6a9efa4a5a48a16f83eb1899e5bbc66470fe7a2487d501c2dc2976dc223d8b03974d5a920abb5c1eb61a2a0e"
+    },
+    {
+      "id": "usr-1796364711448",
+      "name": "Nirav Shah",
+      "email": "ssccs.nirav@gmail.com",
+      "phone": "8866981290",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1796364711448,
+      "notificationsEnabled": true,
+      "passwordHash": "9106c19b1acbfa1189b5ad0e0da734c3:fcc17e9bcf554c3e471bc8b2f6042dc5b7201c5d89b78faedbe017b5608fca98a5a683cae13ce91128309169f2a2266ec52ddf352c705389c98b90a84ed248e6"
+    },
+    {
+      "id": "usr-1796921792055-800",
+      "name": "tulsi",
+      "email": "tulsi@gmail.comm",
+      "phone": "7585459625",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1796921792055,
+      "notificationsEnabled": true,
+      "passwordHash": "2d8e35e294f980d46b740007370320df:1ed9cd4683248a0b7c25def7cb43d105c7f59c47b2a3dceb675c1eb0b97a60fc2bedd8e6f7cd9830b8972410224bb9cfe4cb9445f2f4b86ee8c55c6b43b14d25"
+    },
+    {
+      "id": "usr-1796921871109-704",
+      "name": "sanjana",
+      "email": "sanju@gmailll.com",
+      "phone": "7458968585",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1796921871109,
+      "notificationsEnabled": true,
+      "passwordHash": "d3dc9073298458142fa533c7acd89b20:53f8dacf4e51086c44b2054717f756bb3bb5eee8e86b37369fd1b547220f4c6beb98a0be8cd6eccc8f5280f28244b11d0f34a0ede8a2ee2a57ad0c01e3e8b7b7"
+    },
+    {
+      "id": "usr-1796922227825-96",
+      "name": "vraj",
+      "email": "vraj@gmaiiii.commm",
+      "phone": "858585858585",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1796922227825,
+      "notificationsEnabled": true,
+      "passwordHash": "68ebeded0460e581ce37a94620685219:caf1d5b1af39c00825d9df68d5ea07e1b44882ea7b989548a52ce4145de442114708681cdedf8aad181aa8914d55c5544982b4c5d7f6a53f549590fea9277378"
+    },
+    {
+      "id": "usr-1796922721574-918",
+      "name": "rekha",
+      "email": "rekha123@gmailll.com",
+      "phone": "7845985685",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1796922721574,
+      "notificationsEnabled": true,
+      "passwordHash": "a2a4ad0a78f14f69e6a3094f16f99272:77e4c99ba6edff77d9eb9b9aef8d95832e172ed7416e4bca799e68de3cb150f315f7c613905947fce250b7156bfad48356dbabddf91de62ba3ccb86395d2044d"
+    },
+    {
+      "id": "usr-1796923067960-102",
+      "name": "jitubhai",
+      "email": "jitubhai@gmaillllllll.com",
+      "phone": "7878787878",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1796923067960,
+      "notificationsEnabled": true,
+      "passwordHash": "2160f370757e104ccaa4463d2e958a1b:d526eb3b682afead65e5a3c626917bf1887c8c7de917b4b8032268a00640a3b97f4f3df5f937f99649cca557e68bd8a1ac8045beaa590a863efbffc9ef17ce23"
+    },
+    {
+      "id": "usr-1797178034527-839",
+      "name": "nisha",
+      "email": "nishajparmar286@gmail.com",
+      "phone": "8238771310",
+      "isGuest": false,
+      "emailVerified": true,
+      "joinedAt": 1797178034527,
+      "notificationsEnabled": true,
+      "passwordHash": "d48cd6ea1af7b1bfc0a5b1326efb2b82:c8df318da081fbc1d1b1ca9afd71912ced63c8ab2d6505d4435e9ff35f8e99a33488ef3f117451d2e63792c102318128ba4e7c493096bb37a4e4128b2de85468"
+    }
+  ],
+  "pendingVerifications": {}
+}

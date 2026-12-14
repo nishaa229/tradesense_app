@@ -1,6 +1,12 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { sanitizeMobileDigits, validateEmail, validateMobileNumber } from '../../utils/validation';
+import {
+  buildGmailAddress,
+  sanitizeMobileDigits,
+  validateEmail,
+  validateGmailUsername,
+  validateMobileNumber,
+} from '../../utils/validation';
 import {
   TrendingUp,
   Mail,
@@ -17,11 +23,14 @@ import {
   ArrowLeft,
   Bell,
   AlertCircle,
+  CheckCircle2,
+  Loader2,
 } from 'lucide-react';
 
 interface FieldErrors {
   name?: string;
   email?: string;
+  gmailUsername?: string;
   phone?: string;
   password?: string;
 }
@@ -29,25 +38,44 @@ interface FieldErrors {
 interface TouchedFields {
   name?: boolean;
   email?: boolean;
+  gmailUsername?: boolean;
   phone?: boolean;
   password?: boolean;
 }
 
 export const AuthModal: React.FC = () => {
-  const { user, isAuthModalOpen, closeAuthModal, login, register, guestLogin, switchToPreviousAccount } = useAuth();
+  const {
+    user,
+    isAuthModalOpen,
+    closeAuthModal,
+    login,
+    registerWithGmail,
+    checkGmailAvailability,
+    guestLogin,
+    switchToPreviousAccount,
+  } = useAuth();
   const [tab, setTab] = useState<'LOGIN' | 'REGISTER'>('LOGIN');
 
   const [name, setName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
+  const [gmailUsername, setGmailUsername] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [touched, setTouched] = useState<TouchedFields>({});
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  // Live Gmail duplicate availability indicator
+  const [gmailAvailability, setGmailAvailability] = useState<{
+    status: 'idle' | 'checking' | 'available' | 'taken';
+    message?: string;
+  }>({ status: 'idle' });
 
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const gmailInputRef = useRef<HTMLInputElement | null>(null);
   const phoneInputRef = useRef<HTMLInputElement | null>(null);
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -56,6 +84,34 @@ export const AuthModal: React.FC = () => {
 
   // Check if we came from switch account in lock screen
   const cameFromLock = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('ts_return_to_lock') === 'true';
+
+  // Live debounced backend availability check for valid Gmail usernames
+  useEffect(() => {
+    if (!isAuthModalOpen || tab !== 'REGISTER') return;
+
+    const check = validateGmailUsername(gmailUsername);
+    if (!check.valid) {
+      setGmailAvailability({ status: 'idle' });
+      return;
+    }
+
+    setGmailAvailability({ status: 'checking' });
+    const timer = setTimeout(async () => {
+      const res = await checkGmailAvailability(check.username);
+      if (!res.valid) {
+        setGmailAvailability({ status: 'idle' });
+      } else if (!res.available) {
+        setGmailAvailability({
+          status: 'taken',
+          message: res.error || 'This Gmail address is already registered! Please Sign In instead.',
+        });
+      } else {
+        setGmailAvailability({ status: 'available', message: `Available: ${res.email}` });
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [gmailUsername, isAuthModalOpen, tab]);
 
   if (!isAuthModalOpen) return null;
 
@@ -68,9 +124,13 @@ export const AuthModal: React.FC = () => {
       if (val.trim().length < 2) return 'Please enter your full name (at least 2 characters)';
       return undefined;
     }
-    if (field === 'email') {
+    if (field === 'email' && mode === 'LOGIN') {
       const check = validateEmail(val);
       return check.valid ? undefined : check.error || 'Please enter a valid email address (e.g., name@example.com)';
+    }
+    if (field === 'gmailUsername' && mode === 'REGISTER') {
+      const check = validateGmailUsername(val);
+      return check.valid ? undefined : check.error || 'Please enter a valid Gmail username';
     }
     if (field === 'phone' && mode === 'REGISTER') {
       const check = validateMobileNumber(val);
@@ -88,6 +148,7 @@ export const AuthModal: React.FC = () => {
     setFeedback(null);
     setFieldErrors({});
     setTouched({});
+    setGmailAvailability({ status: 'idle' });
   };
 
   const handleFieldBlur = (field: keyof FieldErrors, val: string) => {
@@ -107,15 +168,21 @@ export const AuthModal: React.FC = () => {
   const handleEmailChange = (val: string) => {
     setEmail(val);
     setFeedback(null);
-    // Validate live while typing in Sign Up (or once touched/invalid) so malformed emails flag immediately
-    if (tab === 'REGISTER' ? (val.trim().length > 0 || touched.email || fieldErrors.email) : (touched.email || fieldErrors.email)) {
-      setTouched(prev => ({ ...prev, email: true }));
+    if (touched.email || fieldErrors.email) {
       setFieldErrors(prev => ({ ...prev, email: getSingleFieldError('email', val) }));
     }
   };
 
+  const handleGmailUsernameChange = (val: string) => {
+    setGmailUsername(val);
+    setFeedback(null);
+    if (val.length > 0 || touched.gmailUsername || fieldErrors.gmailUsername) {
+      setTouched(prev => ({ ...prev, gmailUsername: true }));
+      setFieldErrors(prev => ({ ...prev, gmailUsername: getSingleFieldError('gmailUsername', val, 'REGISTER') }));
+    }
+  };
+
   const handlePhoneChange = (rawVal: string) => {
-    // Strip non-digits and cap strictly at 10 digits
     const cleanDigits = sanitizeMobileDigits(rawVal);
     const hadNonDigits = /[^\d]/.test(rawVal);
     const exceededLimit = rawVal.replace(/\D/g, '').length > 10;
@@ -152,7 +219,7 @@ export const AuthModal: React.FC = () => {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
 
@@ -173,59 +240,90 @@ export const AuthModal: React.FC = () => {
         return;
       }
 
-      const cleanEmail = email.trim().toLowerCase();
-      const res = login(cleanEmail, password, phone, name);
+      setIsSubmitting(true);
+      try {
+        const cleanEmail = email.trim().toLowerCase();
+        const res = await login(cleanEmail, password, phone, name);
+        if (!res.success) {
+          setFeedback({ type: 'error', message: res.message });
+        } else {
+          resetValidationState();
+          sessionStorage.removeItem('ts_return_to_lock');
+          setShowNotificationPrompt(true);
+        }
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
+    // Create Account: validate inputs directly and create/open account without OTP
+    const nameErr = getSingleFieldError('name', name, 'REGISTER');
+    const gmailErr = getSingleFieldError('gmailUsername', gmailUsername, 'REGISTER');
+    const phoneErr = getSingleFieldError('phone', phone, 'REGISTER');
+    const passErr = getSingleFieldError('password', password, 'REGISTER');
+
+    const nextErrors: FieldErrors = {
+      name: nameErr,
+      gmailUsername: gmailErr,
+      phone: phoneErr,
+      password: passErr,
+    };
+
+    setTouched({ name: true, gmailUsername: true, phone: true, password: true });
+    setFieldErrors(nextErrors);
+
+    if (nameErr) {
+      nameInputRef.current?.focus();
+      return;
+    }
+    if (gmailErr) {
+      gmailInputRef.current?.focus();
+      return;
+    }
+    if (gmailAvailability.status === 'taken') {
+      setFieldErrors(prev => ({ ...prev, gmailUsername: gmailAvailability.message }));
+      gmailInputRef.current?.focus();
+      return;
+    }
+    if (phoneErr) {
+      phoneInputRef.current?.focus();
+      return;
+    }
+    if (passErr) {
+      passwordInputRef.current?.focus();
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const res = await registerWithGmail({
+        name: name.trim(),
+        username: gmailUsername.trim(),
+        phone,
+        password,
+      });
+
       if (!res.success) {
         setFeedback({ type: 'error', message: res.message });
-      } else {
-        resetValidationState();
-        sessionStorage.removeItem('ts_return_to_lock');
-        setShowNotificationPrompt(true);
-      }
-    } else {
-      const nameErr = getSingleFieldError('name', name, 'REGISTER');
-      const emailErr = getSingleFieldError('email', email, 'REGISTER');
-      const phoneErr = getSingleFieldError('phone', phone, 'REGISTER');
-      const passErr = getSingleFieldError('password', password, 'REGISTER');
-
-      const nextErrors: FieldErrors = {
-        name: nameErr,
-        email: emailErr,
-        phone: phoneErr,
-        password: passErr,
-      };
-
-      setTouched({ name: true, email: true, phone: true, password: true });
-      setFieldErrors(nextErrors);
-
-      if (nameErr) {
-        nameInputRef.current?.focus();
-        return;
-      }
-      if (emailErr) {
-        emailInputRef.current?.focus();
-        return;
-      }
-      if (phoneErr) {
-        phoneInputRef.current?.focus();
-        return;
-      }
-      if (passErr) {
-        passwordInputRef.current?.focus();
+        if (res.field === 'username' || res.field === 'email') {
+          setFieldErrors(prev => ({ ...prev, gmailUsername: res.message }));
+          gmailInputRef.current?.focus();
+        } else if (res.field === 'phone') {
+          setFieldErrors(prev => ({ ...prev, phone: res.message }));
+          phoneInputRef.current?.focus();
+        } else if (res.field === 'name') {
+          setFieldErrors(prev => ({ ...prev, name: res.message }));
+          nameInputRef.current?.focus();
+        }
         return;
       }
 
-      const cleanEmail = email.trim().toLowerCase();
-      const res = register(name.trim(), cleanEmail, password, phone);
-      if (!res.success) {
-        setFeedback({ type: 'error', message: res.message });
-        if (res.message.toLowerCase().includes('email')) emailInputRef.current?.focus();
-        else if (res.message.toLowerCase().includes('mobile')) phoneInputRef.current?.focus();
-      } else {
-        resetValidationState();
-        sessionStorage.removeItem('ts_return_to_lock');
-        setShowNotificationPrompt(true);
-      }
+      resetValidationState();
+      sessionStorage.removeItem('ts_return_to_lock');
+      closeAuthModal();
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -251,8 +349,7 @@ export const AuthModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/55 backdrop-blur-md z-50 flex items-center justify-center p-4 ts-enter">
-      <div className="ts-card rounded-3xl max-w-md w-full p-6 shadow-2xl relative overflow-hidden">
+    <div className="ts-card rounded-3xl max-w-md w-full p-6 shadow-2xl relative overflow-hidden ts-enter">
         {user && !showNotificationPrompt && (
           <button
             onClick={closeAuthModal}
@@ -391,38 +488,114 @@ export const AuthModal: React.FC = () => {
                 </div>
               )}
 
-              <div>
-                <label className="text-xs text-[var(--ts-text-secondary)] block mb-1 font-medium">
-                  Email Address
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-[var(--ts-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    ref={emailInputRef}
-                    type="email"
-                    placeholder="trader@example.com"
-                    value={email}
-                    onChange={e => handleEmailChange(e.target.value)}
-                    onBlur={() => handleFieldBlur('email', email)}
-                    aria-invalid={!!fieldErrors.email}
+              {tab === 'LOGIN' ? (
+                <div>
+                  <label className="text-xs text-[var(--ts-text-secondary)] block mb-1 font-medium">
+                    Email Address
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-[var(--ts-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      ref={emailInputRef}
+                      type="email"
+                      placeholder="trader@example.com"
+                      value={email}
+                      onChange={e => handleEmailChange(e.target.value)}
+                      onBlur={() => handleFieldBlur('email', email)}
+                      aria-invalid={!!fieldErrors.email}
+                      style={
+                        fieldErrors.email
+                          ? { borderColor: 'var(--ts-loss)', boxShadow: '0 0 0 2px var(--ts-loss-bg)' }
+                          : undefined
+                      }
+                      className="w-full ts-input rounded-2xl pl-10 pr-3 py-2.5 text-xs"
+                    />
+                  </div>
+                  {fieldErrors.email && (
+                    <p
+                      className="mt-1.5 text-[11px] font-medium flex items-center gap-1.5"
+                      style={{ color: 'var(--ts-loss)' }}
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{fieldErrors.email}</span>
+                    </p>
+                  )}
+                </div>
+              ) : (
+                /* Google-style Fixed @gmail.com Username Input (no length limit) */
+                <div>
+                  <label className="text-xs text-[var(--ts-text-secondary)] block mb-1 font-medium">
+                    Gmail Username
+                  </label>
+                  <div
+                    className="ts-input rounded-2xl flex items-stretch overflow-hidden transition-all focus-within:ring-2 focus-within:ring-[var(--ts-pill-active-bg)]/25"
                     style={
-                      fieldErrors.email
+                      fieldErrors.gmailUsername || gmailAvailability.status === 'taken'
                         ? { borderColor: 'var(--ts-loss)', boxShadow: '0 0 0 2px var(--ts-loss-bg)' }
+                        : gmailAvailability.status === 'available'
+                        ? { borderColor: 'var(--ts-profit)' }
                         : undefined
                     }
-                    className="w-full ts-input rounded-2xl pl-10 pr-3 py-2.5 text-xs"
-                  />
-                </div>
-                {fieldErrors.email && (
-                  <p
-                    className="mt-1.5 text-[11px] font-medium flex items-center gap-1.5"
-                    style={{ color: 'var(--ts-loss)' }}
                   >
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{fieldErrors.email}</span>
-                  </p>
-                )}
-              </div>
+                    <div className="flex items-center pl-3.5 pr-1 text-[var(--ts-text-muted)] shrink-0">
+                      <Mail className="w-4 h-4" />
+                    </div>
+                    <input
+                      ref={gmailInputRef}
+                      type="text"
+                      autoComplete="username"
+                      placeholder="username"
+                      value={gmailUsername}
+                      onChange={e => handleGmailUsernameChange(e.target.value)}
+                      onBlur={() => handleFieldBlur('gmailUsername', gmailUsername)}
+                      aria-label="Gmail username"
+                      aria-invalid={!!fieldErrors.gmailUsername || gmailAvailability.status === 'taken'}
+                      className="flex-1 min-w-0 bg-transparent border-0 outline-none px-2 py-2.5 text-xs font-mono text-[var(--ts-text-primary)] placeholder:text-[var(--ts-text-muted)]"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="flex items-center px-3 py-2.5 text-xs font-mono font-semibold text-[var(--ts-text-secondary)] bg-[var(--ts-bg-surface-muted)] border-l border-[var(--ts-border-subtle)] select-none shrink-0"
+                    >
+                      @gmail.com
+                    </span>
+                  </div>
+
+                  {fieldErrors.gmailUsername ? (
+                    <p
+                      className="mt-1.5 text-[11px] font-medium flex items-center gap-1.5"
+                      style={{ color: 'var(--ts-loss)' }}
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{fieldErrors.gmailUsername}</span>
+                    </p>
+                  ) : gmailAvailability.status === 'taken' ? (
+                    <p
+                      className="mt-1.5 text-[11px] font-medium flex items-center gap-1.5"
+                      style={{ color: 'var(--ts-loss)' }}
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{gmailAvailability.message}</span>
+                    </p>
+                  ) : gmailAvailability.status === 'checking' ? (
+                    <p className="mt-1.5 text-[11px] text-[var(--ts-text-secondary)] flex items-center gap-1.5 font-mono">
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                      <span>Checking {buildGmailAddress(gmailUsername)}...</span>
+                    </p>
+                  ) : gmailAvailability.status === 'available' ? (
+                    <p
+                      className="mt-1.5 text-[11px] font-medium flex items-center gap-1.5 font-mono"
+                      style={{ color: 'var(--ts-profit)' }}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{gmailAvailability.message}</span>
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-[10px] text-[var(--ts-text-muted)]">
+                      Letters (a–z, A–Z), numbers (0–9), and full stops (.)
+                    </p>
+                  )}
+                </div>
+              )}
 
               {tab === 'REGISTER' && (
                 <div>
@@ -529,10 +702,17 @@ export const AuthModal: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={tab === 'REGISTER' && (!!fieldErrors.email || !!fieldErrors.phone)}
-                className="w-full py-3 rounded-full ts-btn-primary disabled:opacity-50 disabled:cursor-not-allowed font-bold text-xs md:text-sm tracking-wide transition-opacity"
+                disabled={
+                  isSubmitting ||
+                  (tab === 'REGISTER' &&
+                    (!!fieldErrors.gmailUsername || !!fieldErrors.phone || gmailAvailability.status === 'taken'))
+                }
+                className="w-full py-3 rounded-full ts-btn-primary disabled:opacity-50 disabled:cursor-not-allowed font-bold text-xs md:text-sm tracking-wide transition-opacity flex items-center justify-center gap-2"
               >
-                {tab === 'LOGIN' ? 'Sign In to Terminal' : 'Create Trading Account'}
+                {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>
+                  {tab === 'LOGIN' ? 'Sign In to Terminal' : 'Create Trading Account'}
+                </span>
               </button>
             </form>
 
@@ -574,6 +754,5 @@ export const AuthModal: React.FC = () => {
           </>
         )}
       </div>
-    </div>
   );
 };

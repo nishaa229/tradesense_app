@@ -69,8 +69,7 @@ export const LockScreen: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 bg-[var(--ts-bg-canvas)] z-50 flex items-center justify-center p-4 ts-enter">
-      <div className="ts-card rounded-3xl max-w-sm w-full p-7 shadow-2xl text-center space-y-5">
+    <div className="ts-card rounded-3xl max-w-sm w-full p-7 shadow-2xl text-center space-y-5 ts-enter">
         <div className="relative w-20 h-20 mx-auto">
           <div className="w-full h-full rounded-full bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] flex items-center justify-center text-2xl font-bold shadow-md">
             {user.name.charAt(0).toUpperCase()}
@@ -248,6 +247,5 @@ export const LockScreen: React.FC = () => {
           </button>
         </div>
       </div>
-    </div>
   );
 };

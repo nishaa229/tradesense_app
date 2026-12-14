@@ -222,3 +222,84 @@ export const validateMobileNumber = (rawPhone: string): ValidationResult => {
     error: null,
   };
 };
+
+// Valid Gmail username characters: letters (a-z, A-Z), numbers (0-9), and full stops (.)
+const GMAIL_USERNAME_CHARS_REGEX = /^[A-Za-z0-9.]+$/;
+
+export interface GmailValidationResult {
+  valid: boolean;
+  username: string;
+  email: string;
+  error: string | null;
+}
+
+export const validateGmailUsername = (rawUsername: string): GmailValidationResult => {
+  const trimmed = rawUsername.trim();
+  const constructed = trimmed ? `${trimmed.toLowerCase()}@gmail.com` : '';
+
+  if (!trimmed) {
+    return {
+      valid: false,
+      username: '',
+      email: '',
+      error: 'Please enter a Gmail username',
+    };
+  }
+
+  if (/\s/.test(rawUsername)) {
+    return {
+      valid: false,
+      username: rawUsername,
+      email: constructed,
+      error: 'Spaces are not allowed in a Gmail username',
+    };
+  }
+
+  if (trimmed.includes('@')) {
+    return {
+      valid: false,
+      username: trimmed,
+      email: '',
+      error: 'Enter only your username — @gmail.com is added automatically',
+    };
+  }
+
+  if (!GMAIL_USERNAME_CHARS_REGEX.test(trimmed)) {
+    return {
+      valid: false,
+      username: trimmed,
+      email: constructed,
+      error: 'Only letters (a–z, A–Z), numbers (0–9), and full stops (.) are allowed',
+    };
+  }
+
+  if (trimmed.startsWith('.') || trimmed.endsWith('.')) {
+    return {
+      valid: false,
+      username: trimmed,
+      email: constructed,
+      error: 'Gmail username cannot start or end with a full stop (.)',
+    };
+  }
+
+  if (trimmed.includes('..')) {
+    return {
+      valid: false,
+      username: trimmed,
+      email: constructed,
+      error: 'Gmail username cannot contain consecutive full stops (..)',
+    };
+  }
+
+  return {
+    valid: true,
+    username: trimmed,
+    email: `${trimmed.toLowerCase()}@gmail.com`,
+    error: null,
+  };
+};
+
+export const buildGmailAddress = (username: string): string => {
+  const clean = username.trim().toLowerCase();
+  return clean ? `${clean}@gmail.com` : '';
+};

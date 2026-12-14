@@ -2,6 +2,13 @@ import React, { useRef, useEffect, useState } from 'react';
 import { Stock } from '../../types';
 import { useMarketData } from '../../context/MarketDataContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useSentinel } from '../../context/SentinelContext';
+import {
+  createFreshEntrySession,
+  EntrySetupSession,
+  EntryTimeframe,
+  evaluateEntrySessionTick,
+} from '../../utils/entryTimer';
 import {
   createChart,
   CandlestickSeries,
@@ -14,7 +21,7 @@ import {
   ISeriesApi,
   UTCTimestamp,
 } from 'lightweight-charts';
-import { BarChart3, TrendingUp, Activity, Clock, X, ChevronLeft } from 'lucide-react';
+import { BarChart3, TrendingUp, Activity, Clock, X, ChevronLeft, RefreshCw, Zap } from 'lucide-react';
 
 export interface LiveChartProps {
   stock: Stock;
@@ -23,11 +30,12 @@ export interface LiveChartProps {
 }
 
 type ChartType = 'CANDLE' | 'LINE';
-type Timeframe = '1M' | '5M' | '15M' | '1D';
+type Timeframe = EntryTimeframe;
 
 export const LiveChart: React.FC<LiveChartProps> = ({ stock, isModal = false, onClose }) => {
   const { isRealMarketHours, marketStatus } = useMarketData();
   const { isDark } = useTheme();
+  const { pushSmartAlert } = useSentinel();
 
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const chartApiRef = useRef<IChartApi | null>(null);
@@ -47,6 +55,142 @@ export const LiveChart: React.FC<LiveChartProps> = ({ stock, isModal = false, on
     time: string;
     volume?: number;
   } | null>(null);
+
+  // Feature 1: Dynamic Bar-by-Bar Entry Timer state
+  const [entrySession, setEntrySession] = useState<EntrySetupSession>(() =>
+    createFreshEntrySession(stock.symbol, '1M', stock.candles, stock.currentPrice)
+  );
+  const [barSecondsLeft, setBarSecondsLeft] = useState<number>(60);
+  const prevStatusRef = useRef<string>(entrySession.status);
+
+  // Reset setup when active stock or timeframe changes
+  useEffect(() => {
+    const fresh = createFreshEntrySession(stock.symbol, timeframe, stock.candles, stock.currentPrice);
+    prevStatusRef.current = fresh.status;
+    setEntrySession(fresh);
+  }, [stock.symbol, timeframe]);
+
+  // Evaluate bar-by-bar timer dynamically every 1s AND on candle/price updates
+  useEffect(() => {
+    const runTick = () => {
+      setEntrySession(prev => {
+        const expectedKey = `${stock.symbol.toUpperCase()}:${timeframe}`;
+        const base =
+          prev.key === expectedKey
+            ? prev
+            : createFreshEntrySession(stock.symbol, timeframe, stock.candles, stock.currentPrice);
+
+        const { nextSession, secondsRemainingInBar } = evaluateEntrySessionTick(
+          base,
+          timeframe,
+          stock.candles,
+          stock.currentPrice,
+          isRealMarketHours
+        );
+        setBarSecondsLeft(secondsRemainingInBar);
+        return nextSession;
+      });
+    };
+
+    runTick();
+    const timer = setInterval(runTick, 1000);
+    return () => clearInterval(timer);
+  }, [stock.symbol, timeframe, stock.candles, stock.currentPrice, isRealMarketHours]);
+
+  // Trigger audio + Bell notification when state transitions cleanly from WAITING -> TRIGGERED
+  useEffect(() => {
+    const prevStatus = prevStatusRef.current;
+    prevStatusRef.current = entrySession.status;
+
+    if (prevStatus === 'WAITING' && entrySession.status === 'TRIGGERED') {
+      pushSmartAlert({
+        key: `ENTRY:${entrySession.key}:${entrySession.triggeredAtMs}`,
+        level: 'INFO',
+        category: 'ENTRY_TIMER',
+        soundType: 'buy',
+        message: `⚡ Bar-by-Bar Entry Triggered (${stock.symbol} • ${timeframe}): Broke trigger ₹${entrySession.triggerPrice.toFixed(
+          2
+        )} at ₹${stock.currentPrice.toFixed(2)}.`,
+      });
+    }
+  }, [entrySession.status, entrySession.key, entrySession.triggeredAtMs, entrySession.triggerPrice, stock.symbol, stock.currentPrice, timeframe, pushSmartAlert]);
+
+  const handleReArmEntryTimer = () => {
+    const fresh = createFreshEntrySession(
+      stock.symbol,
+      timeframe,
+      stock.candles,
+      stock.currentPrice,
+      Date.now(),
+      true
+    );
+    prevStatusRef.current = fresh.status;
+    setEntrySession(fresh);
+  };
+
+  const formatBarCountdown = (secs: number) => {
+    if (secs <= 0) return '--:--';
+    const hrs = Math.floor(secs / 3600);
+    const mins = Math.floor((secs % 3600) / 60);
+    const rem = secs % 60;
+    if (hrs > 0) return `${hrs}h ${String(mins).padStart(2, '0')}m`;
+    return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  };
+
+  const renderEntryTimerBadge = () => {
+    const isWaiting = entrySession.status === 'WAITING';
+    const isTriggered = entrySession.status === 'TRIGGERED';
+    const badgeStyle = isTriggered
+      ? {
+          backgroundColor: 'var(--ts-profit-bg)',
+          color: 'var(--ts-profit)',
+          borderColor: 'var(--ts-profit-border)',
+        }
+      : isWaiting
+      ? {
+          backgroundColor: 'rgba(217, 119, 6, 0.13)',
+          color: '#D97706',
+          borderColor: 'rgba(217, 119, 6, 0.35)',
+        }
+      : {
+          backgroundColor: 'var(--ts-loss-bg)',
+          color: 'var(--ts-loss)',
+          borderColor: 'var(--ts-loss-border)',
+        };
+
+    return (
+      <div
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-mono font-bold transition-all shrink-0"
+        style={badgeStyle}
+        title={`Bar-by-Bar Entry Timer (${timeframe}): Trigger ₹${entrySession.triggerPrice.toFixed(2)} • 14-SMA ₹${entrySession.sma14.toFixed(2)}`}
+      >
+        {isTriggered ? (
+          <Zap className="w-3 h-3 shrink-0" />
+        ) : (
+          <Clock className={`w-3 h-3 shrink-0 ${isWaiting ? 'animate-pulse' : ''}`} />
+        )}
+        <span>ENTRY: {entrySession.status}</span>
+        {isWaiting && (
+          <span className="opacity-90 hidden sm:inline">
+            • {formatBarCountdown(barSecondsLeft)} (&gt;₹{entrySession.triggerPrice.toFixed(1)})
+          </span>
+        )}
+        {isTriggered && (
+          <span className="opacity-90 hidden sm:inline">
+            • @ ₹{entrySession.triggerPrice.toFixed(1)}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={handleReArmEntryTimer}
+          className="ml-0.5 p-0.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition"
+          title="Re-Arm Entry Timer from current bar"
+        >
+          <RefreshCw className="w-2.5 h-2.5" />
+        </button>
+      </div>
+    );
+  };
 
   // Initialize and recreate chart on stock, mode, or theme changes
   useEffect(() => {
@@ -224,7 +368,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ stock, isModal = false, on
     }
 
     const layoutTimer = setTimeout(() => {
-      if (container && chart) {
+      if (container && chart && container.clientWidth > 0 && container.clientHeight > 0) {
         chart.applyOptions({
           width: container.clientWidth,
           height: container.clientHeight,
@@ -236,6 +380,10 @@ export const LiveChart: React.FC<LiveChartProps> = ({ stock, isModal = false, on
     return () => {
       clearTimeout(layoutTimer);
       resizeObserver.disconnect();
+      candleSeriesRef.current = null;
+      areaSeriesRef.current = null;
+      volumeSeriesRef.current = null;
+      smaSeriesRef.current = null;
       chart.remove();
       chartApiRef.current = null;
     };
@@ -321,7 +469,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ stock, isModal = false, on
     }
 
     chartApiRef.current.timeScale().fitContent();
-  }, [stock.candles, stock.currentPrice, timeframe, showSMA, isDark]);
+  }, [stock.symbol, stock.candles, stock.currentPrice, timeframe, chartType, showSMA, isModal, isDark]);
 
   const isUp = stock.change >= 0;
 
@@ -417,6 +565,7 @@ export const LiveChart: React.FC<LiveChartProps> = ({ stock, isModal = false, on
           )}
 
           <div className="flex items-center gap-1.5 ml-auto">
+            {renderEntryTimerBadge()}
             <div className="flex ts-nav-dock p-0.5 rounded-full">
               <button
                 onClick={() => setChartType('CANDLE')}
@@ -551,7 +700,8 @@ export const LiveChart: React.FC<LiveChartProps> = ({ stock, isModal = false, on
             ))}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap justify-end">
+            {renderEntryTimerBadge()}
             <div className="flex bg-[var(--ts-pill-bg)] p-0.5 rounded-full">
               <button
                 onClick={() => setChartType('CANDLE')}
