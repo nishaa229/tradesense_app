@@ -1,7 +1,8 @@
 import { UserProfile } from '../types';
+import { API_BASE_URL } from './apiConfig';
 
 const AUTH_API_BASE =
-  (import.meta as any).env?.VITE_AUTH_API_URL || 'http://localhost:5000/api/auth';
+  (import.meta as any).env?.VITE_AUTH_API_URL || `${API_BASE_URL}/api/auth`;
 
 export interface GmailCheckResponse {
   valid: boolean;
@@ -65,7 +66,7 @@ async function postJson<T>(url: string, body: unknown): Promise<{ ok: boolean; s
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(4500),
+    signal: AbortSignal.timeout(15000),
   });
   const data = (await res.json()) as T;
   return { ok: res.ok, status: res.status, data };
@@ -74,7 +75,7 @@ async function postJson<T>(url: string, body: unknown): Promise<{ ok: boolean; s
 export async function apiCheckGmailAvailability(username: string): Promise<GmailCheckResponse | null> {
   try {
     const res = await fetch(`${AUTH_API_BASE}/check-gmail?username=${encodeURIComponent(username)}`, {
-      signal: AbortSignal.timeout(3500),
+      signal: AbortSignal.timeout(15000),
     });
     const contentType = res.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) return null;
@@ -95,7 +96,7 @@ export async function apiRegisterAccount(payload: {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.timeout(15000),
     });
     const contentType = res.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
@@ -118,7 +119,7 @@ export async function apiLogin(payload: {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.timeout(15000),
     });
     const contentType = res.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
@@ -136,7 +137,7 @@ export async function apiGetMe(token: string): Promise<MeApiResponse> {
     const res = await fetch(`${AUTH_API_BASE}/me`, {
       method: 'GET',
       headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(15000),
     });
     const contentType = res.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
@@ -164,7 +165,7 @@ export async function apiUpdateNotifications(accountId: string, notificationsEna
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ accountId, notificationsEnabled }),
-      signal: AbortSignal.timeout(3500),
+      signal: AbortSignal.timeout(15000),
     });
     return res.ok;
   } catch {

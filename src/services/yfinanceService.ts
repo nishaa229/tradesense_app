@@ -1,5 +1,6 @@
 import { Stock, Candle } from '../types';
 import { generateInitialCandles } from '../data/mockStocks';
+import { YFINANCE_API_BASE } from './apiConfig';
 
 export interface YahooSearchResultItem {
   symbol: string;
@@ -9,12 +10,7 @@ export interface YahooSearchResultItem {
   rawSymbol: string;
 }
 
-// Localhost par relative '/api/yfinance' chalega (Vite proxy ke through),
-// aur production (Vercel) par seedha aapka Render backend call hoga.
-const API_BASE =
-  typeof window !== 'undefined' && window.location.hostname === 'localhost'
-    ? ''
-    : 'https://tradesense-app-iwo0.onrender.com';
+const API_BASE = YFINANCE_API_BASE;
 
 // Fetch live quote for any ticker via backend proxy
 export async function fetchLiveQuote(

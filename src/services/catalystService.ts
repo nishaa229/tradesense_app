@@ -1,4 +1,5 @@
 import { Stock, CatalystCategory, CatalystItem, EarningsWarning } from '../types';
+import { YFINANCE_API_BASE } from './apiConfig';
 
 export interface CatalystFetchResult {
   symbol: string;
@@ -183,13 +184,13 @@ export async function fetchStockCatalystsAndEarnings(
   // 1. Fetch live news articles via Yahoo Search endpoint
   const newsQuery = encodeURIComponent(`${companyName.split(' ').slice(0, 2).join(' ')} ${symbol}`);
   const newsUrls = [
-    `/api/yfinance/v1/finance/search?q=${encodeURIComponent(nsTicker)}&quotesCount=1&newsCount=8`,
-    `/api/yfinance/v1/finance/search?q=${newsQuery}&quotesCount=1&newsCount=8`,
+    `${YFINANCE_API_BASE}/api/yfinance/v1/finance/search?q=${encodeURIComponent(nsTicker)}&quotesCount=1&newsCount=8`,
+    `${YFINANCE_API_BASE}/api/yfinance/v1/finance/search?q=${newsQuery}&quotesCount=1&newsCount=8`,
   ];
 
   for (const url of newsUrls) {
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(3500) });
+      const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
       if (!res.ok) continue;
       const data = await res.json();
       const rawNews = Array.isArray(data?.news) ? data.news : [];
@@ -224,8 +225,8 @@ export async function fetchStockCatalystsAndEarnings(
   // 2. Try fetching confirmed upcoming earnings timestamp from Yahoo quoteSummary calendarEvents
   try {
     const calRes = await fetch(
-      `/api/yfinance/v10/finance/quoteSummary/${encodeURIComponent(nsTicker)}?modules=calendarEvents`,
-      { signal: AbortSignal.timeout(3500) }
+      `${YFINANCE_API_BASE}/api/yfinance/v10/finance/quoteSummary/${encodeURIComponent(nsTicker)}?modules=calendarEvents`,
+      { signal: AbortSignal.timeout(8000) }
     );
     if (calRes.ok) {
       const calJson = await calRes.json();

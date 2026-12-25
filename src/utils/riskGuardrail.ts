@@ -18,7 +18,7 @@ export interface PreTradeRiskInput {
 }
 
 export interface PreTradeRiskResult {
-  status: 'PASS' | 'BLOCK';
+  status: 'PASS' | 'WARNING' | 'BLOCK';
   suggestedQuantity: number;
   perShareRisk: number;
   maxRiskBudget: number;
@@ -116,38 +116,40 @@ export function evaluatePreTradeRisk(input: PreTradeRiskInput): PreTradeRiskResu
       );
     }
 
-    if (!input.enableStopLoss || sl === null) {
-      blockReasons.push('Enable a Stop-Loss below Entry Price to pass guardrail');
-    } else if (sl >= safeEntry) {
-      blockReasons.push(`BUY Stop-Loss (₹${sl.toFixed(2)}) must be below Entry (₹${safeEntry.toFixed(2)})`);
+    if (!input.enableStopLoss) {
+      warnings.push('No Stop-Loss bracket set — order is unprotected');
+    } else {
+      if (sl === null || sl >= safeEntry) {
+        blockReasons.push(`BUY Stop-Loss (₹${(sl ?? 0).toFixed(2)}) must be below Entry (₹${safeEntry.toFixed(2)})`);
+      }
+
+      if (tp !== null && tp <= safeEntry) {
+        blockReasons.push(`BUY Target (₹${tp.toFixed(2)}) must be above Entry (₹${safeEntry.toFixed(2)})`);
+      }
+
+      if (tradeRiskAmount > maxRiskBudget * 1.5 && safeQty > 1) {
+        blockReasons.push(
+          `Trade risk ₹${tradeRiskAmount.toFixed(0)} (${tradeRiskPercent}%) exceeds ${safeRiskPct}% budget (Auto-size: ${suggestedQuantity})`
+        );
+      } else if (tradeRiskAmount > maxRiskBudget && safeQty > 1) {
+        warnings.push(
+          `Risk ₹${tradeRiskAmount.toFixed(0)} slightly above ${safeRiskPct}% cap (ideal: ${suggestedQuantity} qty)`
+        );
+      }
+
+      if (riskRewardRatio !== null && riskRewardRatio < 1.0) {
+        blockReasons.push(`Unfavorable Risk-to-Reward (${riskRewardRatio}:1 < 1.0:1 minimum)`);
+      } else if (riskRewardRatio !== null && riskRewardRatio < 1.5) {
+        warnings.push(`Tight R:R (${riskRewardRatio}:1) — institutional standard is >= 2.0:1`);
+      }
     }
 
-    if (tp !== null && tp <= safeEntry) {
-      blockReasons.push(`BUY Target (₹${tp.toFixed(2)}) must be above Entry (₹${safeEntry.toFixed(2)})`);
-    }
-
-    if (tradeRiskAmount > maxRiskBudget * 1.5 && safeQty > 1) {
-      blockReasons.push(
-        `Trade risk ₹${tradeRiskAmount.toFixed(0)} (${tradeRiskPercent}%) exceeds ${safeRiskPct}% budget (Auto-size: ${suggestedQuantity})`
-      );
-    } else if (tradeRiskAmount > maxRiskBudget && safeQty > 1) {
-      warnings.push(
-        `Risk ₹${tradeRiskAmount.toFixed(0)} slightly above ${safeRiskPct}% cap (ideal: ${suggestedQuantity} qty)`
-      );
-    }
-
-    if (postTradeExposurePercent > 50 && safeQty > 0) {
+    if (postTradeExposurePercent > 50 && safeQty > 0 && input.enableStopLoss) {
       blockReasons.push(
         `${input.symbol} exposure (${postTradeExposurePercent}%) exceeds 50% portfolio limit`
       );
     } else if (postTradeExposurePercent > 35) {
       warnings.push(`High concentration: ${postTradeExposurePercent}% of equity in ${input.symbol}`);
-    }
-
-    if (riskRewardRatio !== null && riskRewardRatio < 1.0) {
-      blockReasons.push(`Unfavorable Risk-to-Reward (${riskRewardRatio}:1 < 1.0:1 minimum)`);
-    } else if (riskRewardRatio !== null && riskRewardRatio < 1.5) {
-      warnings.push(`Tight R:R (${riskRewardRatio}:1) — institutional standard is >= 2.0:1`);
     }
 
     if (input.threatLevel === 'DANGER') {
@@ -163,7 +165,7 @@ export function evaluatePreTradeRisk(input: PreTradeRiskInput): PreTradeRiskResu
   }
 
   return {
-    status: blockReasons.length > 0 ? 'BLOCK' : 'PASS',
+    status: blockReasons.length > 0 ? 'BLOCK' : warnings.length > 0 ? 'WARNING' : 'PASS',
     suggestedQuantity,
     perShareRisk,
     maxRiskBudget,

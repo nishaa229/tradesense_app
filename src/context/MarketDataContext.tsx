@@ -27,6 +27,7 @@ interface MarketDataContextType {
   selectedStock: Stock;
   selectStock: (symbol: string) => void;
   addOrSelectDynamicStock: (stock: Stock) => void;
+  isQuoteReady: (symbol: string) => boolean;
   indices: typeof INDICES;
   isMarketLive: boolean;
   toggleMarketLive: () => void;
@@ -49,6 +50,7 @@ export const MarketDataProvider: React.FC<{ children: ReactNode }> = ({ children
   const [tickCounter, setTickCounter] = useState<number>(0);
   const [indices, setIndices] = useState(INDICES);
   const [marketStatus, setMarketStatus] = useState<IndianMarketStatus>(getIndianMarketStatus);
+  const [readySymbols, setReadySymbols] = useState<Record<string, boolean>>({});
 
   const hydratedWatchlistRef = useRef<string | null>(null);
   const watchlistMutatedRef = useRef<boolean>(false);
@@ -172,9 +174,57 @@ export const MarketDataProvider: React.FC<{ children: ReactNode }> = ({ children
     setSelectedSymbol(newStock.symbol);
   }, []);
 
+  const isQuoteReady = useCallback(
+    (symbol: string) => Boolean(readySymbols[symbol.trim().toUpperCase()]),
+    [readySymbols]
+  );
+
+  // Immediately fetch live quotes on mount for quick-select pinned stocks (TATAMOTORS & RELIANCE)
+  useEffect(() => {
+    let isCancelled = false;
+    const prioritySymbols = ['TATAMOTORS', 'RELIANCE'];
+
+    Promise.allSettled(
+      prioritySymbols.map(async sym => {
+        try {
+          const live = await fetchLiveQuote(sym);
+          if (isCancelled) return;
+          if (live && live.currentPrice) {
+            setStocks(prev =>
+              prev.map(s =>
+                s.symbol.toUpperCase() === sym
+                  ? {
+                      ...s,
+                      currentPrice: live.currentPrice ?? s.currentPrice,
+                      previousClose: live.previousClose ?? s.previousClose,
+                      dayHigh: Math.max(s.dayHigh, live.dayHigh ?? s.dayHigh),
+                      dayLow: Math.min(s.dayLow, live.dayLow ?? s.dayLow),
+                      change: live.change ?? s.change,
+                      changePercent: live.changePercent ?? s.changePercent,
+                      volume: live.volume ?? s.volume,
+                      candles: live.candles && live.candles.length > 0 ? live.candles : s.candles,
+                    }
+                  : s
+              )
+            );
+          }
+        } finally {
+          if (!isCancelled) {
+            setReadySymbols(prev => (prev[sym] ? prev : { ...prev, [sym]: true }));
+          }
+        }
+      })
+    );
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
   // Fetch real-time live quotes & candles for selected stock from NSE/BSE feed
   useEffect(() => {
     let isCancelled = false;
+    const symUpper = selectedSymbol.trim().toUpperCase();
 
     const fetchLive = async () => {
       try {
@@ -182,7 +232,7 @@ export const MarketDataProvider: React.FC<{ children: ReactNode }> = ({ children
         if (isCancelled || !live || !live.currentPrice) return;
 
         setStocks(prev => prev.map(s => {
-          if (s.symbol.toUpperCase() === selectedSymbol.toUpperCase()) {
+          if (s.symbol.toUpperCase() === symUpper) {
             return {
               ...s,
               currentPrice: live.currentPrice ?? s.currentPrice,
@@ -199,6 +249,10 @@ export const MarketDataProvider: React.FC<{ children: ReactNode }> = ({ children
         }));
       } catch {
         // Fallback to local data
+      } finally {
+        if (!isCancelled) {
+          setReadySymbols(prev => (prev[symUpper] ? prev : { ...prev, [symUpper]: true }));
+        }
       }
     };
 
@@ -367,6 +421,7 @@ export const MarketDataProvider: React.FC<{ children: ReactNode }> = ({ children
         selectedStock,
         selectStock,
         addOrSelectDynamicStock,
+        isQuoteReady,
         indices,
         isMarketLive,
         toggleMarketLive,

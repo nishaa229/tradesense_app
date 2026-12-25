@@ -15,7 +15,7 @@ export const StockSelector: React.FC<StockSelectorProps> = ({
   selectedStock,
   onSelectStock,
 }) => {
-  const { addOrSelectDynamicStock, isRealMarketHours } = useMarketData();
+  const { addOrSelectDynamicStock, isRealMarketHours, isQuoteReady } = useMarketData();
   const [search, setSearch] = useState<string>('');
   const [selectedSector, setSelectedSector] = useState<string>('ALL');
   const [isSearchingOnline, setIsSearchingOnline] = useState<boolean>(false);
@@ -269,19 +269,28 @@ export const StockSelector: React.FC<StockSelectorProps> = ({
               </div>
 
               <div className="text-right shrink-0">
-                <div className="font-mono font-bold text-xs text-[var(--ts-text-primary)]">
-                  ₹{stock.currentPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </div>
-                <div
-                  className="text-[10px] font-mono font-bold flex items-center justify-end gap-0.5 mt-0.5 px-1.5 py-0.2 rounded-full"
-                  style={{
-                    backgroundColor: isPositive ? 'var(--ts-profit-bg)' : 'var(--ts-loss-bg)',
-                    color: isPositive ? 'var(--ts-profit)' : 'var(--ts-loss)',
-                  }}
-                >
-                  {isPositive ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
-                  <span>{isPositive ? '+' : ''}{stock.changePercent.toFixed(2)}%</span>
-                </div>
+                {isDefaultTwoOnly && !isQuoteReady(stock.symbol) ? (
+                  <div className="flex flex-col items-end gap-1 animate-pulse">
+                    <div className="h-3.5 w-16 rounded-full bg-[var(--ts-pill-bg)]" />
+                    <div className="h-3 w-12 rounded-full bg-[var(--ts-pill-bg)]" />
+                  </div>
+                ) : (
+                  <>
+                    <div className="font-mono font-bold text-xs text-[var(--ts-text-primary)]">
+                      ₹{stock.currentPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </div>
+                    <div
+                      className="text-[10px] font-mono font-bold flex items-center justify-end gap-0.5 mt-0.5 px-1.5 py-0.2 rounded-full"
+                      style={{
+                        backgroundColor: isPositive ? 'var(--ts-profit-bg)' : 'var(--ts-loss-bg)',
+                        color: isPositive ? 'var(--ts-profit)' : 'var(--ts-loss)',
+                      }}
+                    >
+                      {isPositive ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
+                      <span>{isPositive ? '+' : ''}{stock.changePercent.toFixed(2)}%</span>
+                    </div>
+                  </>
+                )}
               </div>
             </button>
           );

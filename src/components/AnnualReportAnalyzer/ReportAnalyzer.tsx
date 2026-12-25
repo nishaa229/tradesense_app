@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { AnnualReportAnalysis, Language, Stock } from '../../types';
-import { generateLiveForensicAnnualReport, parseCustomAnnualReport } from '../../data/sampleReports';
+import { apiAnalyzeDocument, apiAnalyzeReport } from '../../services/aiApi';
 import { useMarketData } from '../../context/MarketDataContext';
 import { CatalystFeedSection } from './CatalystFeedSection';
-import { FileText, Upload, Sparkles, CheckCircle2, AlertTriangle, Globe, BarChart2, ShieldCheck, ArrowRight, Search, Building, Loader2, RefreshCw } from 'lucide-react';
+import { FileText, Upload, Sparkles, CheckCircle2, AlertTriangle, Globe, BarChart2, ShieldCheck, ArrowRight, Search, Building, Loader2, RefreshCw, Newspaper } from 'lucide-react';
 import { searchAllIndianStocks, fetchStockAsEntity, YahooSearchResultItem } from '../../services/yfinanceService';
 
 export const ReportAnalyzer: React.FC = () => {
@@ -18,7 +18,11 @@ export const ReportAnalyzer: React.FC = () => {
   const [fileName, setFileName] = useState<string>('');
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
-  const [mobileTab, setMobileTab] = useState<'REPORT' | 'SELECT' | 'UPLOAD'>('REPORT');
+  const [remoteAnalysis, setRemoteAnalysis] = useState<AnnualReportAnalysis | null>(null);
+  const [isReportLoading, setIsReportLoading] = useState<boolean>(true);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportNonce, setReportNonce] = useState<number>(0);
+  const [mobileTab, setMobileTab] = useState<'REPORT' | 'SELECT' | 'UPLOAD' | 'CATALYSTS'>('REPORT');
 
   // Online search state for discovering all NSE & BSE companies
   const [onlineResults, setOnlineResults] = useState<YahooSearchResultItem[]>([]);
@@ -77,21 +81,35 @@ export const ReportAnalyzer: React.FC = () => {
     };
   }, [matchedStock, selectedStockKey]);
 
-  // Generate dynamic live report based on real market price and metrics
-  const activeAnalysis: AnnualReportAnalysis = useMemo(() => {
-    if (customAnalysis) return customAnalysis;
-    return generateLiveForensicAnnualReport(
-      selectedStockKey,
-      matchedStock?.name,
-      matchedStock?.currentPrice || 500,
-      matchedStock?.changePercent || 1.0,
-      matchedStock?.sector || 'NSE / BSE Equity',
-      matchedStock?.peRatio,
-      matchedStock?.marketCap
-    );
-  }, [customAnalysis, selectedStockKey, matchedStock]);
+  // Fetch dynamic company report & green/red flags from backend API
+  useEffect(() => {
+    if (customAnalysis) return;
+    let cancelled = false;
+    setIsReportLoading(true);
+    setReportError(null);
 
-  const section = activeAnalysis.languages[currentLanguage];
+    apiAnalyzeReport({
+      symbol: selectedStockKey,
+      stock: matchedStock,
+    })
+      .then(analysis => {
+        if (cancelled) return;
+        setRemoteAnalysis(analysis);
+        setIsReportLoading(false);
+      })
+      .catch(err => {
+        if (cancelled) return;
+        setReportError(err instanceof Error ? err.message : 'Unable to load dynamic company report.');
+        setIsReportLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedStockKey, matchedStock?.symbol, customAnalysis, reportNonce]);
+
+  const activeAnalysis: AnnualReportAnalysis | null = customAnalysis || remoteAnalysis;
+  const section = activeAnalysis?.languages[currentLanguage] || activeAnalysis?.languages['en'];
 
   // Local stocks filtered
   const filteredLocalStocks = useMemo(() => {
@@ -173,27 +191,33 @@ export const ReportAnalyzer: React.FC = () => {
         setIsAnalyzing(false);
         return;
       }
-      const result = parseCustomAnnualReport(extracted, file.name);
+      const result = await apiAnalyzeDocument({ text: extracted, fileName: file.name });
       setCustomAnalysis(result);
       setMobileTab('REPORT');
-    } catch {
-      setUploadError('Failed to read file. Please verify the document format or paste report text directly.');
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Failed to analyze document via backend API.');
     } finally {
       setIsAnalyzing(false);
     }
   };
 
-  const handlePasteAnalyze = () => {
+  const handlePasteAnalyze = async () => {
     if (!pastedText.trim()) return;
     setUploadError(null);
     setFileName('Pasted Annual Report Excerpt');
     setIsAnalyzing(true);
-    setTimeout(() => {
-      const result = parseCustomAnnualReport(pastedText, 'Pasted Annual Report Excerpt');
+    try {
+      const result = await apiAnalyzeDocument({
+        text: pastedText,
+        fileName: 'Pasted Annual Report Excerpt',
+      });
       setCustomAnalysis(result);
-      setIsAnalyzing(false);
       setMobileTab('REPORT');
-    }, 250);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Failed to analyze pasted text via backend API.');
+    } finally {
+      setIsAnalyzing(false);
+    }
   };
 
   const handleSelectLocalCompany = (symbol: string) => {
@@ -273,41 +297,59 @@ export const ReportAnalyzer: React.FC = () => {
       </div>
 
       {/* Mobile Segmented Switcher (lg:hidden) */}
-      <div className="lg:hidden ts-nav-dock p-1 rounded-full grid grid-cols-3 gap-1 text-center font-semibold text-xs">
+      <div className="lg:hidden ts-nav-dock p-1 rounded-full grid grid-cols-4 gap-1 text-center font-semibold text-xs">
         <button
           onClick={() => setMobileTab('REPORT')}
-          className={`py-2 px-1 rounded-full transition-all flex items-center justify-center gap-1.5 ${
+          className={`py-2 px-1 rounded-full transition-all flex items-center justify-center gap-1 ${
             mobileTab === 'REPORT'
               ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
               : 'text-[var(--ts-text-secondary)]'
           }`}
         >
           <FileText className="w-3.5 h-3.5" />
-          <span>Audit</span>
+          <span className="text-[11px]">Audit</span>
         </button>
         <button
           onClick={() => setMobileTab('SELECT')}
-          className={`py-2 px-1 rounded-full transition-all flex items-center justify-center gap-1.5 ${
+          className={`py-2 px-1 rounded-full transition-all flex items-center justify-center gap-1 ${
             mobileTab === 'SELECT'
               ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
               : 'text-[var(--ts-text-secondary)]'
           }`}
         >
           <Search className="w-3.5 h-3.5" />
-          <span>Search</span>
+          <span className="text-[11px]">Search</span>
         </button>
         <button
           onClick={() => setMobileTab('UPLOAD')}
-          className={`py-2 px-1 rounded-full transition-all flex items-center justify-center gap-1.5 ${
+          className={`py-2 px-1 rounded-full transition-all flex items-center justify-center gap-1 ${
             mobileTab === 'UPLOAD'
               ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
               : 'text-[var(--ts-text-secondary)]'
           }`}
         >
           <Upload className="w-3.5 h-3.5" />
-          <span>Upload</span>
+          <span className="text-[11px]">Upload</span>
+        </button>
+        <button
+          onClick={() => setMobileTab('CATALYSTS')}
+          className={`py-2 px-1 rounded-full transition-all flex items-center justify-center gap-1 ${
+            mobileTab === 'CATALYSTS'
+              ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
+              : 'text-[var(--ts-text-secondary)]'
+          }`}
+        >
+          <Newspaper className="w-3.5 h-3.5" />
+          <span className="text-[11px]">Catalysts</span>
         </button>
       </div>
+
+      {/* Mobile News Catalysts & Earnings Watch Drawer/Tab */}
+      {mobileTab === 'CATALYSTS' && (
+        <div className="lg:hidden ts-card rounded-[20px] p-4 ts-enter">
+          <CatalystFeedSection stock={catalystTargetStock} companyName={activeAnalysis?.companyName || catalystTargetStock.name} />
+        </div>
+      )}
 
       {/* 1. Company Selector & Upload Grid */}
       <div className={`${mobileTab === 'SELECT' ? 'block' : 'hidden'} lg:block`}>
@@ -550,6 +592,25 @@ export const ReportAnalyzer: React.FC = () => {
 
       {/* 3. Main Analysis Display */}
       <div className={`${mobileTab === 'REPORT' ? 'block' : 'hidden'} lg:block`}>
+        {isReportLoading && !customAnalysis ? (
+          <div className="ts-card rounded-[20px] p-8 flex flex-col items-center justify-center gap-3 text-xs text-[var(--ts-text-secondary)]">
+            <Loader2 className="w-6 h-6 animate-spin text-[var(--ts-text-primary)]" />
+            <span>Running live financial &amp; forensic flag analysis for {selectedStockKey}...</span>
+          </div>
+        ) : reportError && !activeAnalysis ? (
+          <div className="ts-card rounded-[20px] p-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-[var(--ts-loss)]">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{reportError}</span>
+            </div>
+            <button
+              onClick={() => setReportNonce(n => n + 1)}
+              className="px-4 py-2 rounded-full ts-btn-primary text-xs font-bold shrink-0"
+            >
+              Retry Analysis
+            </button>
+          </div>
+        ) : activeAnalysis && section ? (
         <div className="ts-card rounded-[20px] p-4 sm:p-6 space-y-5">
           {/* Header Row with Obsidian Hero Verdict Card */}
           <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-[var(--ts-border-subtle)] gap-4">
@@ -712,9 +773,12 @@ export const ReportAnalyzer: React.FC = () => {
             </div>
           </div>
 
-          {/* Feature 4: Dynamic News Catalyst & Earnings Warning */}
-          <CatalystFeedSection stock={catalystTargetStock} companyName={activeAnalysis.companyName} />
+          {/* Feature 4: Dynamic News Catalyst & Earnings Warning (Desktop inline; Mobile via Catalysts tab) */}
+          <div className="hidden lg:block">
+            <CatalystFeedSection stock={catalystTargetStock} companyName={activeAnalysis.companyName} />
+          </div>
         </div>
+        ) : null}
       </div>
     </div>
   );

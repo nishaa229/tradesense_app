@@ -1,7 +1,8 @@
 import { Order, OrderMode, OrderType, Position } from '../types';
+import { API_BASE_URL } from './apiConfig';
 
 const TRADING_API_BASE =
-  (import.meta as any).env?.VITE_TRADING_API_URL || 'http://localhost:5000/api/trading';
+  (import.meta as any).env?.VITE_TRADING_API_URL || `${API_BASE_URL}/api/trading`;
 
 export interface RemoteTradingAccount {
   accountId: string;
@@ -29,7 +30,7 @@ export async function apiFetchTradingAccount(accountId: string): Promise<Trading
   try {
     const res = await fetch(`${TRADING_API_BASE}/${encodeURIComponent(accountId)}`, {
       method: 'GET',
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(15000),
     });
     const data = await res.json();
     if (!res.ok || !data?.success) {
@@ -56,7 +57,7 @@ export async function apiSyncTradingAccount(
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(15000),
     });
     const data = await res.json();
     if (!res.ok || !data?.success) {
@@ -88,7 +89,7 @@ export async function apiExecuteTrade(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.timeout(15000),
     });
     const data = await res.json();
     if (!res.ok || !data?.success) {
@@ -104,7 +105,7 @@ export async function apiResetBalance(accountId: string): Promise<TradingApiResu
   try {
     const res = await fetch(`${TRADING_API_BASE}/${encodeURIComponent(accountId)}/balance/reset`, {
       method: 'POST',
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(15000),
     });
     const data = await res.json();
     if (!res.ok || !data?.success) {
@@ -120,7 +121,7 @@ export async function apiClearOrders(accountId: string): Promise<TradingApiResul
   try {
     const res = await fetch(`${TRADING_API_BASE}/${encodeURIComponent(accountId)}/orders`, {
       method: 'DELETE',
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(15000),
     });
     const data = await res.json();
     if (!res.ok || !data?.success) {
@@ -142,7 +143,7 @@ export interface WatchlistApiResult {
 export async function apiFetchWatchlist(accountId: string): Promise<WatchlistApiResult> {
   try {
     const res = await fetch(`${TRADING_API_BASE}/${encodeURIComponent(accountId)}/watchlist`, {
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(15000),
     });
     const data = await res.json();
     if (!res.ok || !data?.success) {
@@ -167,7 +168,7 @@ export async function apiSaveWatchlist(
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ watchlist }),
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(15000),
     });
     const data = await res.json();
     if (!res.ok || !data?.success) {

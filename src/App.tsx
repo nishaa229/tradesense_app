@@ -9,7 +9,6 @@ import { SplashScreen } from './components/SplashScreen';
 import {
   BarChart2,
   Search,
-  FileText,
   TrendingUp,
   TrendingDown,
   Shield,
@@ -29,7 +28,6 @@ import { StockSelector } from './components/TradingTerminal/StockSelector';
 import { LiveChart } from './components/TradingTerminal/LiveChart';
 import { OrderPanel } from './components/TradingTerminal/OrderPanel';
 import { DepthOrderBook } from './components/TradingTerminal/DepthOrderBook';
-import { CompanyForensicCard } from './components/TradingTerminal/CompanyForensicCard';
 import { MobileStockOverview } from './components/TradingTerminal/MobileStockOverview';
 import { ReportAnalyzer } from './components/AnnualReportAnalyzer/ReportAnalyzer';
 import { AIChatPostMortem } from './components/AIChatPostMortem/AIChatPostMortem';
@@ -39,7 +37,8 @@ import { UserProfileView } from './components/Profile/UserProfileView';
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<MainTab>('TRADING');
   const [historySubTab, setHistorySubTab] = useState<'ALL' | 'HOLDINGS' | 'LEDGER'>('ALL');
-  const [mobileTerminalTab, setMobileTerminalTab] = useState<'TRADE' | 'WATCHLIST' | 'FORENSIC'>('TRADE');
+  const [mobileHistoryTab, setMobileHistoryTab] = useState<'HOLDINGS' | 'LEDGER'>('HOLDINGS');
+  const [mobileTerminalTab, setMobileTerminalTab] = useState<'TRADE' | 'WATCHLIST' | 'DEPTH'>('TRADE');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
 
   const { stocks, selectedStock, selectStock, tickCounter, isRealMarketHours } = useMarketData();
@@ -53,15 +52,9 @@ export const App: React.FC = () => {
   useEffect(() => {
     setActiveTab('TRADING');
     setHistorySubTab('ALL');
+    setMobileHistoryTab('HOLDINGS');
     setMobileTerminalTab('TRADE');
   }, [user?.id]);
-
-  const companionStock =
-    stocks.find(
-      s => s.symbol.toUpperCase() === (selectedStock.symbol.toUpperCase() === 'TATAMOTORS' ? 'RELIANCE' : 'TATAMOTORS')
-    ) ||
-    stocks.find(s => s.symbol.toUpperCase() !== selectedStock.symbol.toUpperCase()) ||
-    stocks[0];
 
   // Sync live market ticks → portfolio unrealized P&L
   useEffect(() => {
@@ -305,15 +298,15 @@ export const App: React.FC = () => {
                   </button>
 
                   <button
-                    onClick={() => setMobileTerminalTab('FORENSIC')}
+                    onClick={() => setMobileTerminalTab('DEPTH')}
                     className={`py-2 px-1 rounded-full transition-all flex items-center justify-center gap-1.5 ${
-                      mobileTerminalTab === 'FORENSIC'
+                      mobileTerminalTab === 'DEPTH'
                         ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
                         : 'text-[var(--ts-text-secondary)]'
                     }`}
                   >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span className="text-[11px]">Audit</span>
+                    <Activity className="w-3.5 h-3.5" />
+                    <span className="text-[11px]">Market Depth</span>
                   </button>
                 </div>
 
@@ -321,8 +314,6 @@ export const App: React.FC = () => {
                   <div className="ts-enter">
                     <MobileStockOverview
                       stock={selectedStock}
-                      companionStock={companionStock}
-                      onSelectStock={selectStock}
                       onOpenSearch={() => setMobileTerminalTab('WATCHLIST')}
                     />
                   </div>
@@ -341,9 +332,9 @@ export const App: React.FC = () => {
                   </div>
                 )}
 
-                {mobileTerminalTab === 'FORENSIC' && (
+                {mobileTerminalTab === 'DEPTH' && (
                   <div className="ts-enter">
-                    <CompanyForensicCard stock={selectedStock} />
+                    <DepthOrderBook stock={selectedStock} />
                   </div>
                 )}
               </div>
@@ -385,10 +376,11 @@ export const App: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="ts-nav-dock p-1 rounded-full flex gap-1 w-full sm:w-fit">
+                {/* Desktop History Sub-Tabs (includes All) */}
+                <div className="hidden lg:flex ts-nav-dock p-1 rounded-full gap-1 w-fit">
                   <button
                     onClick={() => setHistorySubTab('ALL')}
-                    className={`flex-1 sm:flex-initial px-4 py-1.5 rounded-full text-xs font-semibold transition ${
+                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
                       historySubTab === 'ALL'
                         ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
                         : 'text-[var(--ts-text-secondary)] hover:text-[var(--ts-text-primary)]'
@@ -398,7 +390,7 @@ export const App: React.FC = () => {
                   </button>
                   <button
                     onClick={() => setHistorySubTab('HOLDINGS')}
-                    className={`flex-1 sm:flex-initial px-4 py-1.5 rounded-full text-xs font-semibold transition ${
+                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
                       historySubTab === 'HOLDINGS'
                         ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
                         : 'text-[var(--ts-text-secondary)] hover:text-[var(--ts-text-primary)]'
@@ -408,7 +400,7 @@ export const App: React.FC = () => {
                   </button>
                   <button
                     onClick={() => setHistorySubTab('LEDGER')}
-                    className={`flex-1 sm:flex-initial px-4 py-1.5 rounded-full text-xs font-semibold transition ${
+                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
                       historySubTab === 'LEDGER'
                         ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
                         : 'text-[var(--ts-text-secondary)] hover:text-[var(--ts-text-primary)]'
@@ -417,12 +409,42 @@ export const App: React.FC = () => {
                     Trade Book / Ledger
                   </button>
                 </div>
+
+                {/* Mobile History Sub-Tabs (Active Holdings & Trade Book only, no All) */}
+                <div className="lg:hidden ts-nav-dock p-1 rounded-full grid grid-cols-2 gap-1 w-full">
+                  <button
+                    onClick={() => setMobileHistoryTab('HOLDINGS')}
+                    className={`px-3 py-2 rounded-full text-xs font-semibold transition ${
+                      mobileHistoryTab === 'HOLDINGS'
+                        ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
+                        : 'text-[var(--ts-text-secondary)] hover:text-[var(--ts-text-primary)]'
+                    }`}
+                  >
+                    Active Holdings ({positions.length})
+                  </button>
+                  <button
+                    onClick={() => setMobileHistoryTab('LEDGER')}
+                    className={`px-3 py-2 rounded-full text-xs font-semibold transition ${
+                      mobileHistoryTab === 'LEDGER'
+                        ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
+                        : 'text-[var(--ts-text-secondary)] hover:text-[var(--ts-text-primary)]'
+                    }`}
+                  >
+                    Trade Book ({orders.length})
+                  </button>
+                </div>
               </div>
 
               <PortfolioOverview />
 
-              {(historySubTab === 'ALL' || historySubTab === 'HOLDINGS') && <HoldingsTable />}
-              {(historySubTab === 'ALL' || historySubTab === 'LEDGER') && <OrderHistoryTable />}
+              <div className="hidden lg:block space-y-4">
+                {(historySubTab === 'ALL' || historySubTab === 'HOLDINGS') && <HoldingsTable />}
+                {(historySubTab === 'ALL' || historySubTab === 'LEDGER') && <OrderHistoryTable />}
+              </div>
+
+              <div className="lg:hidden space-y-4">
+                {mobileHistoryTab === 'HOLDINGS' ? <HoldingsTable /> : <OrderHistoryTable />}
+              </div>
             </div>
           )}
 
@@ -452,8 +474,10 @@ export const App: React.FC = () => {
         </main>
       </div>
 
-        {/* Mobile Bottom Navigation */}
-        <MobileNav activeTab={activeTab} setActiveTab={setActiveTab} />
+        {/* Mobile Bottom Navigation — hidden on Auth / Lock Screen */}
+        {!isLocked && !isAuthModalOpen && user && (
+          <MobileNav activeTab={activeTab} setActiveTab={setActiveTab} />
+        )}
       </div>
     </div>
   );

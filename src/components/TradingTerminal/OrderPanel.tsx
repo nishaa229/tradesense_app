@@ -210,6 +210,39 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
       </div>
 
       <div className="p-4 space-y-3.5">
+        {/* Clear Share Holding / Order Context Summary */}
+        {activeTab === 'BUY' ? (
+          <div className="px-3 py-2 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-between text-xs font-mono">
+            <span className="text-neutral-300 truncate pr-2">
+              Currently Holding ({stock.symbol})
+            </span>
+            <span className="text-white font-bold shrink-0">
+              {heldQuantity} {heldQuantity === 1 ? 'share' : 'shares'}
+            </span>
+          </div>
+        ) : (
+          <div className="p-3 rounded-xl bg-rose-950/35 border border-rose-500/25 space-y-1.5 text-xs font-mono">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-neutral-400">Company</span>
+              <span className="text-white font-bold text-right truncate">
+                {stock.name} ({stock.symbol})
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-neutral-400">Total Shares Held</span>
+              <span className="text-white font-bold">
+                {heldQuantity} {heldQuantity === 1 ? 'share' : 'shares'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/10">
+              <span className="text-rose-300">Selling Right Now</span>
+              <span className="text-rose-300 font-bold">
+                {quantity} {quantity === 1 ? 'share' : 'shares'}
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Order Mode: Market vs Limit */}
         <div className="flex items-center justify-between">
           <div className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">Order Type</div>
@@ -381,6 +414,8 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
           className={`p-3 rounded-2xl border text-[11px] space-y-2 ${
             guardrail.status === 'PASS'
               ? 'bg-emerald-950/35 border-emerald-500/30'
+              : guardrail.status === 'WARNING'
+              ? 'bg-amber-950/35 border-amber-500/30'
               : 'bg-rose-950/45 border-rose-500/35'
           }`}
         >
@@ -388,6 +423,8 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
             <div className="flex items-center gap-1.5 font-bold text-white">
               {guardrail.status === 'PASS' ? (
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              ) : guardrail.status === 'WARNING' ? (
+                <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
               ) : (
                 <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
               )}
@@ -397,10 +434,12 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ stock }) => {
               className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold ${
                 guardrail.status === 'PASS'
                   ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                  : guardrail.status === 'WARNING'
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                   : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
               }`}
             >
-              {guardrail.status}
+              {!enableStopLoss && guardrail.status === 'WARNING' ? 'NO SL' : guardrail.status}
             </span>
           </div>
 

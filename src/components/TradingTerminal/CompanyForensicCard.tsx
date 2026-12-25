@@ -1,8 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Stock, Language, AnnualReportAnalysis } from '../../types';
-import { generateLiveForensicAnnualReport } from '../../data/sampleReports';
+import { apiAnalyzeReport } from '../../services/aiApi';
 import { CatalystFeedSection } from '../AnnualReportAnalyzer/CatalystFeedSection';
-import { FileText } from 'lucide-react';
+import { FileText, Loader2, AlertTriangle } from 'lucide-react';
 
 interface CompanyForensicCardProps {
   stock: Stock;
@@ -10,18 +10,49 @@ interface CompanyForensicCardProps {
 
 export const CompanyForensicCard: React.FC<CompanyForensicCardProps> = ({ stock }) => {
   const [language, setLanguage] = useState<Language>('en');
+  const [report, setReport] = useState<AnnualReportAnalysis | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const report: AnnualReportAnalysis = useMemo(() => {
-    return generateLiveForensicAnnualReport(
-      stock.symbol,
-      stock.name,
-      stock.currentPrice,
-      stock.changePercent,
-      stock.sector,
-      stock.peRatio,
-      stock.marketCap
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    apiAnalyzeReport({ symbol: stock.symbol, stock })
+      .then(data => {
+        if (cancelled) return;
+        setReport(data);
+        setLoading(false);
+      })
+      .catch(err => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : 'Unable to load dynamic forensic report.');
+        setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [stock.symbol]);
+
+  if (loading) {
+    return (
+      <div className="ts-card rounded-[20px] p-6 flex items-center justify-center gap-2 text-xs text-[var(--ts-text-secondary)]">
+        <Loader2 className="w-4 h-4 animate-spin" />
+        <span>Loading live forensic audit for {stock.symbol}...</span>
+      </div>
     );
-  }, [stock.symbol, stock.currentPrice, stock.changePercent, stock.sector, stock.peRatio, stock.marketCap]);
+  }
+
+  if (error || !report) {
+    return (
+      <div className="ts-card rounded-[20px] p-5 flex items-center gap-2 text-xs text-[var(--ts-loss)]">
+        <AlertTriangle className="w-4 h-4 shrink-0" />
+        <span>{error || 'Report unavailable.'}</span>
+      </div>
+    );
+  }
 
   const langContent = report.languages[language] || report.languages['en'];
 

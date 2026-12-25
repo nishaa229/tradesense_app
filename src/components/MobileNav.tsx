@@ -2,6 +2,7 @@ import React from 'react';
 import { MainTab } from './TopBar';
 import { BarChart2, History, FileText, Stethoscope, Calculator, User } from 'lucide-react';
 import { useTrading } from '../context/TradingContext';
+import { useAuth } from '../context/AuthContext';
 
 interface MobileNavProps {
   activeTab: MainTab;
@@ -10,6 +11,11 @@ interface MobileNavProps {
 
 export const MobileNav: React.FC<MobileNavProps> = ({ activeTab, setActiveTab }) => {
   const { positions } = useTrading();
+  const { isLocked, isAuthModalOpen, user } = useAuth();
+
+  if (isLocked || isAuthModalOpen || !user) {
+    return null;
+  }
 
   const items: { id: MainTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'TRADING', label: 'Trade', icon: BarChart2 },

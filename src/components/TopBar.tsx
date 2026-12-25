@@ -215,7 +215,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2.5 w-[330px] sm:w-[370px] ts-card rounded-3xl p-4 z-50 ts-enter space-y-3 shadow-2xl">
+                <div className="fixed inset-x-3 top-14 sm:inset-x-auto sm:top-auto sm:absolute sm:right-0 sm:mt-2.5 w-auto sm:w-[370px] max-w-[calc(100vw-1.5rem)] max-h-[78vh] overflow-y-auto ts-card rounded-3xl p-3.5 sm:p-4 z-50 ts-enter space-y-3 shadow-2xl">
                   {/* Popover Header */}
                   <div className="flex items-center justify-between pb-2.5 border-b border-[var(--ts-border-subtle)]">
                     <div className="flex items-center gap-2">
@@ -563,7 +563,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </button>
 
                 {dropdownOpen && (
-                  <div className="absolute right-0 mt-2.5 w-64 ts-card rounded-2xl p-3.5 z-50 ts-enter space-y-3 shadow-xl">
+                  <div className="fixed right-3 top-14 sm:top-auto sm:absolute sm:right-0 sm:mt-2.5 w-64 max-w-[calc(100vw-1.5rem)] ts-card rounded-2xl p-3.5 z-50 ts-enter space-y-3 shadow-xl">
                     <div className="flex items-center gap-2.5 pb-2.5 border-b border-[var(--ts-border-subtle)]">
                       <div className="w-10 h-10 rounded-full bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] flex items-center justify-center font-bold text-xs shrink-0">
                         {initials}

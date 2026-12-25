@@ -3,8 +3,6 @@ import { Stock } from '../../types';
 import { useMarketData } from '../../context/MarketDataContext';
 import { LiveChart } from './LiveChart';
 import { OrderPanel } from './OrderPanel';
-import { DepthOrderBook } from './DepthOrderBook';
-import { CompanyForensicCard } from './CompanyForensicCard';
 import {
   BarChart2,
   TrendingUp,
@@ -16,20 +14,15 @@ import {
 
 interface MobileStockOverviewProps {
   stock: Stock;
-  companionStock?: Stock;
-  onSelectStock: (symbol: string) => void;
   onOpenSearch: () => void;
 }
 
 export const MobileStockOverview: React.FC<MobileStockOverviewProps> = ({
   stock,
-  companionStock,
-  onSelectStock,
   onOpenSearch,
 }) => {
   const { isRealMarketHours, marketStatus } = useMarketData();
   const [showFullChart, setShowFullChart] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'DEPTH' | 'FORENSIC'>('OVERVIEW');
 
   const isPositive = stock.change >= 0;
 
@@ -47,33 +40,15 @@ export const MobileStockOverview: React.FC<MobileStockOverviewProps> = ({
 
   return (
     <div className="space-y-3 pb-4">
-      {/* 1. Top 2-Stock Quick Switcher + Search */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none flex-1">
-          <div className="px-3 py-1.5 rounded-full text-xs font-bold font-mono bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] flex items-center gap-1.5 shadow-sm shrink-0">
-            <span>{stock.symbol}</span>
-            <span className="text-[11px] opacity-85">₹{stock.currentPrice.toFixed(1)}</span>
-          </div>
-
-          {companionStock && companionStock.symbol.toUpperCase() !== stock.symbol.toUpperCase() && (
-            <button
-              onClick={() => onSelectStock(companionStock.symbol)}
-              className="px-3 py-1.5 rounded-full text-xs font-semibold font-mono ts-nav-dock text-[var(--ts-text-primary)] flex items-center gap-1.5 shrink-0 active:scale-95 transition"
-            >
-              <span>{companionStock.symbol}</span>
-              <span className="text-[11px] text-[var(--ts-text-secondary)]">₹{companionStock.currentPrice.toFixed(1)}</span>
-            </button>
-          )}
-        </div>
-
-        <button
-          onClick={onOpenSearch}
-          className="px-3 py-1.5 rounded-full text-xs font-semibold ts-nav-dock text-[var(--ts-text-primary)] flex items-center gap-1.5 shrink-0 active:scale-95 transition"
-        >
-          <Search className="w-3.5 h-3.5" />
-          <span>Search</span>
-        </button>
-      </div>
+      {/* 1. Full-Width Search Box on Mobile Trading Terminal */}
+      <button
+        type="button"
+        onClick={onOpenSearch}
+        className="w-full px-4 py-2.5 rounded-full text-xs font-medium ts-input text-[var(--ts-text-secondary)] flex items-center gap-2.5 active:scale-[0.99] transition"
+      >
+        <Search className="w-4 h-4 text-[var(--ts-text-muted)] shrink-0" />
+        <span className="truncate">Search NSE / BSE stocks (Tata, Reliance, MRF)...</span>
+      </button>
 
       {/* 2. Stock Digits Summary Card */}
       <div className="ts-card rounded-[20px] p-4 space-y-3">
@@ -244,56 +219,10 @@ export const MobileStockOverview: React.FC<MobileStockOverviewProps> = ({
         </div>
       </div>
 
-      {/* 5. Segmented Switcher: Order vs Depth vs Audit */}
-      <div className="ts-nav-dock p-1 rounded-full grid grid-cols-3 gap-1 text-center font-semibold text-xs">
-        <button
-          onClick={() => setActiveTab('OVERVIEW')}
-          className={`py-2 rounded-full transition ${activeTab === 'OVERVIEW'
-              ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
-              : 'text-[var(--ts-text-secondary)]'
-            }`}
-        >
-          Place Order
-        </button>
-
-        <button
-          onClick={() => setActiveTab('DEPTH')}
-          className={`py-2 rounded-full transition ${activeTab === 'DEPTH'
-              ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
-              : 'text-[var(--ts-text-secondary)]'
-            }`}
-        >
-          Market Depth
-        </button>
-
-        <button
-          onClick={() => setActiveTab('FORENSIC')}
-          className={`py-2 rounded-full transition ${activeTab === 'FORENSIC'
-              ? 'bg-[var(--ts-pill-active-bg)] text-[var(--ts-pill-active-text)] shadow-sm'
-              : 'text-[var(--ts-text-secondary)]'
-            }`}
-        >
-          Audit
-        </button>
+      {/* 5. Place Order Panel (Audit removed on mobile; Market Depth is in top mobile terminal tab) */}
+      <div className="ts-enter">
+        <OrderPanel stock={stock} />
       </div>
-
-      {activeTab === 'OVERVIEW' && (
-        <div className="ts-enter">
-          <OrderPanel stock={stock} />
-        </div>
-      )}
-
-      {activeTab === 'DEPTH' && (
-        <div className="ts-enter">
-          <DepthOrderBook stock={stock} />
-        </div>
-      )}
-
-      {activeTab === 'FORENSIC' && (
-        <div className="ts-enter">
-          <CompanyForensicCard stock={stock} />
-        </div>
-      )}
 
       {showFullChart && (
         <LiveChart
