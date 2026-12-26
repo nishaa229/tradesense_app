@@ -9,7 +9,12 @@ const YF_HEADERS = {
 };
 
 const DEFAULT_GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
-const FALLBACK_GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash-lite'];
+const FALLBACK_GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite-preview',
+  'gemini-flash-lite-latest',
+  'gemini-3-flash-preview',
+];
 const DISALLOWED_MODEL_PATTERN = /(tts|audio|image|embedding|veo|live)/i;
 let cachedWorkingModel = null;
 
@@ -166,9 +171,15 @@ async function listAvailableGenerateContentModels(apiKey) {
       .map(m => m.name.replace(/^models\//, ''))
       .filter(isTextCapableGeminiModel)
       .sort((a, b) => {
-        const aFlash = a.includes('flash') ? 0 : 1;
-        const bFlash = b.includes('flash') ? 0 : 1;
-        return aFlash - bFlash;
+        const score = id => {
+          if (id.includes('3.5-flash-lite')) return 0;
+          if (id.includes('flash-lite')) return 1;
+          if (id.includes('3-flash') || id.includes('3.5-flash')) return 2;
+          if (id.includes('flash') && !id.includes('latest')) return 3;
+          if (id.includes('flash-latest')) return 5;
+          return 4;
+        };
+        return score(a) - score(b);
       });
   } catch {
     return [];
